@@ -2,16 +2,18 @@
 import { computed, ref, shallowRef, watch, watchEffect } from 'vue'
 import { Crosshair, LocateFixed, X, Trash2, Radar, Scan, Pentagon, Ruler } from '@lucide/vue'
 import { regionAt } from '../../regionalLayers.js'
-import { circle, lookup, validRadius, within, xy } from '../../spatial/nearby.js'
+import { circle, unique, lookup, validRadius, within, xy } from '../../spatial/nearby.js'
 import { feature, attach } from '../../spatial/layers.js'
 
 import { bounds, same, parseVertices, inside, polygon, rectangle } from '../../spatial/geometry.js'
 
+import Statistics from './Statistics.vue'
 import Measurement from './Measurement.vue'
 
 const props = defineProps({ map:Object, spots:Array, selectedSpot:Object, comparedIds:Array, offline:Boolean })
 const emit = defineEmits(['busy','select','toggle-compare'])
 const open = ref(true)
+const stats = ref(false)
 const mode = ref('near')
 const draft = ref('')
 const error = ref('')
@@ -31,15 +33,24 @@ const active = shallowRef(null)
 const pending = ref(false)
 const features = shallowRef(null)
 const center = computed(() => picked.value || props.selectedSpot)
-watch(() => props.selectedSpot?.id, () => { picked.value = null })
+function dropPending() {
+  if (pending.value) active.value = null
+}
+watch(() => props.selectedSpot?.id, () => {
+  picked.value = null
+  dropPending()
+})
+watch(radius,dropPending,{flush:'sync'})
+watch(draft,tool=>{ if (tool) dropPending() })
 const ready = computed(() => active.value && !pending.value)
 const rows = computed(() => {
   const a = active.value
   if (!ready.value || a.path) return []
+  if (a.type==='all') return unique(props.spots).map(spot=>({spot}))
   if (a.vertices) return inside(props.spots,a.vertices).map(spot=>({spot}))
   return within(props.spots,a.center,a.km,features.value)
 })
-const source = computed(() => labels[active.value?.type] || (features.value ? 'PostGIS 椭球' : '球面估算'))
+const source = computed(() => active.value?.type==='all' ? '全部可见' : labels[active.value?.type] || (features.value ? 'PostGIS 椭球' : '球面估算'))
 
 function cancel() {
   points.value = []
@@ -48,11 +59,22 @@ function cancel() {
   draft.value = ''
   error.value = ''
 }
+function all() {
+  cancel()
+  mode.value = 'all'
+  active.value = {type:'all'}
+  stats.value = true
+  if (props.spots.length) fit(props.spots.map(xy))
+}
 function clear() {
+  mode.value = 'near'
+  stats.value = false
   cancel()
   active.value = null
   picked.value = null
 }
+// 父页重建地图时同时中止旧查询、测量和拾点。
+watch(() => props.map, clear, {flush:'sync'})
 function toggle() {
   clear()
   open.value = !open.value
@@ -91,6 +113,7 @@ function fit(vertices) {
 function start(tool) {
   cancel()
   mode.value = tool
+  stats.value = false
   if (labels[tool]) draft.value = tool
 }
 function undo() {
@@ -177,7 +200,7 @@ watch([()=>props.map,open], ([map,show],_,cleanup) => {
   const layers = attach(map)
   const stop = watchEffect(() => {
     const a = active.value
-    const ring = a?.path || a?.vertices || (a ? circle(a.center,a.km).slice(0,-1) : [])
+    const ring = a?.path || a?.vertices || (a?.center ? circle(a.center,a.km).slice(0,-1) : [])
     const trace = (p,type) => type!=='line' && p.length>=3 ? [feature('Polygon',[[...p,p[0]]])] :
       p.length>=2 ? [feature('LineString',p)] : []
     layers.draw({
@@ -195,11 +218,12 @@ watch([()=>props.map,open], ([map,show],_,cleanup) => {
   <aside class="tools">
     <div class="line">
       <h2>空间分析工具箱</h2>
+      <button v-if="open" @click="all">全部可见</button>
       <button v-if="open" @click="clear"><Trash2 :size="14"/>清除</button>
       <button @click="toggle" :aria-label="open?'关闭工具箱':'打开工具箱'"><X v-if="open" :size="17"/><template v-else>打开工具箱</template></button>
     </div>
     <template v-if="open">
-      <nav><button  :class="{on:mode==='near'}" @click="start('near')"><Radar :size="16"/>周边</button>
+      <nav><button :class="{on:mode==='near'}" @click="start('near')"><Radar :size="16"/>周边</button>
         <button v-for="(label,key) in labels" :key="key" :class="{on:mode===key}" @click="start(key)">
           <Scan v-if="key==='box'" :size="16"/><Pentagon v-else-if="key==='poly'" :size="16"/><Ruler v-else :size="16"/>{{label}}
         </button>
@@ -235,23 +259,30 @@ watch([()=>props.map,open], ([map,show],_,cleanup) => {
           <button @click="loadPoints">替换草稿</button>
         </details>
       </section>
-      <button v-else @click="start(mode)">重新绘制{{labels[mode]}}</button>
+      <button v-else-if="mode!=='all'" @click="start(mode)">重新绘制{{labels[mode]}}</button>
       <p v-if="error" role="alert">{{error}}</p>
       <p v-if="pending">正在检索…</p>
       <p v-else-if="!active" class="muted">尚未分析 · 请先选择范围</p>
       <Measurement v-else-if="active.path" :path="active.path" :closed="active.type==='area'"/>
       <template v-else>
-        <div class="line"><b>命中 {{rows.length}} 个机位</b><small>{{source}}</small></div>
+        <div class="line" aria-live="polite"><b>命中 {{rows.length}} 个机位</b><small>{{source}}</small></div>
         <small v-if="active.center">{{active.center.name || '地图中心'}} · {{active.km}} 公里</small>
         <p v-if="!rows.length" class="muted">范围内没有符合筛选条件的机位。</p>
-        <div class="result" v-for="{spot,km} in rows" :key="spot.id">
-          <button class="locate" :disabled="!!draft" @click="emit('select',spot)">
-            <LocateFixed :size="16"/>#{{spot.id}} {{spot.name}}
-          </button>
-          <small v-if="km!=null">{{km.toFixed(1)}} km</small>
-          <button :disabled="spot.temporary || (comparedIds.length>=3 && !comparedIds.includes(spot.id))"
-            @click="emit('toggle-compare',spot)">{{comparedIds.includes(spot.id)?'移除':'对比'}}</button>
+        <div class="line">
+          <button :class="{on:!stats}" @click="stats=false">机位清单</button>
+          <button :class="{on:stats}" @click="stats=true">统计与导出</button>
         </div>
+        <Statistics v-if="stats" :rows="rows" :offline="offline"/>
+        <template v-else>
+          <div class="result" v-for="{spot,km} in rows" :key="spot.id">
+            <button class="locate" :disabled="!!draft" @click="emit('select',spot)">
+              <LocateFixed :size="16"/>#{{spot.id}} {{spot.name}}
+            </button>
+            <small v-if="km!=null">{{km.toFixed(1)}} km</small>
+            <button :disabled="spot.temporary || (comparedIds.length>=3 && !comparedIds.includes(spot.id))"
+              @click="emit('toggle-compare',spot)">{{comparedIds.includes(spot.id)?'移除':'对比'}}</button>
+          </div>
+        </template>
       </template>
     </template>
   </aside>
@@ -274,5 +305,5 @@ nav{margin:18px 0}nav button{flex:1;white-space:nowrap;flex-direction:column;fon
 .tools [role=alert]{padding:10px;background:#fff2dd;color:#8d4219;border-radius:7px}
 .result{padding:10px 0;border-bottom:1px solid #e1e9eb;font-size:13px}
 .result .locate{background:none;justify-content:flex-start;padding-left:0;flex:1;text-align:left;font-weight:600}
-@media(max-width:780px){.tools{padding:12px}.tools button{padding:8px}.tools section{padding:10px}nav{margin:10px 0}}
+@media(max-width:780px){.tools{padding:12px}.tools h2{font-size:16px}.tools button{padding:8px}.tools section{padding:10px}nav{margin:10px 0}}
 </style>
