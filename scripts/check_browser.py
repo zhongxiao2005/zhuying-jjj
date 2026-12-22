@@ -1,4 +1,5 @@
 """为浏览器验收创建隔离数据库与本地服务。先构建前端，node 侧需能加载 playwright-core。"""
+import argparse
 import asyncio
 import os
 import socket
@@ -24,9 +25,9 @@ from app.main import app
 from seed import seed
 
 
-def check_sun_trip(target, schema):
+def check_sun_trip(target, schema, *, night=False):
     # 仅在本次隔离库提供一条模拟预报。固定拍摄日期，其余查询、评分、山脊及缓存路径照常执行。
-    first = datetime(2026, 12, 22, 2, tzinfo=weather.BJ)
+    first = datetime(2026, 12, 12 if night else 22, 2, tzinfo=weather.BJ)
     with cursor() as cur:
         cur.execute("SELECT current_schema() AS name")
         if not schema.startswith("ui_zhuying_") or cur.fetchone()["name"] != schema:
@@ -40,11 +41,14 @@ def check_sun_trip(target, schema):
                          "cloud_cover": 65 + low // 2, "wind_speed": 8, "visibility": 25})
         weather._write_cache(cur, spot, rows, None, datetime.now(weather.BJ))
     with patch.object(weather, "_availability", return_value=(True, None)):
-        subprocess.run(["node", str(ROOT / "scripts/check_sun_trip.cjs"), target],
+        subprocess.run(["node", str(ROOT / ("scripts/check_night_trip.cjs" if night else "scripts/check_sun_trip.cjs")), target],
                        check=True, cwd=ROOT, timeout=90)
 
 
-def run():
+SUITES = ("browser", "mobile", "scenes", "album", "map", "refresh", "private_weather", "field_batch", "plans", "sun_trip", "night_trip")
+
+
+def run(suites=SUITES):
     driver = ROOT / ".tools/browser-test/node_modules"
     if (driver / "playwright-core/package.json").exists():
         os.environ["NODE_PATH"] = str(driver)
@@ -82,11 +86,15 @@ def run():
                     time.sleep(0.05)
                 if not server.started:
                     raise RuntimeError("隔离服务启动失败")
-                for suite in ("check_browser.cjs", "check_mobile.cjs", "check_scenes.cjs", "check_album.cjs", "check_map.cjs",
-                              "check_refresh.cjs", "check_private_weather.cjs", "check_field_batch.cjs"):
-                    subprocess.run(["node", str(ROOT / "scripts" / suite), target],
+                for suite in suites:
+                    if suite in ("sun_trip", "night_trip"):
+                        continue
+                    subprocess.run(["node", str(ROOT / "scripts" / f"check_{suite}.cjs"), target],
                                    check=True, cwd=ROOT, timeout=150)
-                check_sun_trip(target, schema)
+                if "sun_trip" in suites:
+                    check_sun_trip(target, schema)
+                if "night_trip" in suites:
+                    check_sun_trip(target, schema, night=True)
             finally:
                 server.should_exit = True
                 thread.join(8)
@@ -97,4 +105,6 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--only", nargs="+", choices=SUITES, help="仅运行指定的隔离验收场景")
+    run(parser.parse_args().only or SUITES)

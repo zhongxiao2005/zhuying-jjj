@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref, shallowReactive, shallowRef, unref, watch } from 'vue'
 import { request } from './api.js'
 import { conditions } from './demo.js'
+import { missingInputs } from './scoreInputs.js'
 import { beijing, clock, hour, minute } from './time.js'
 
 const sources = {
@@ -301,7 +302,7 @@ export function weatherAt(spot, ms, forecast) {
   return {
     source: forecast.source === 'stale' ? 'stale' : row.source ?? forecast.source,
     reason: row.reason, score: row.score, rating: row.rating,
-    factors: row.score_factors, dayReason: row.day_reason, nightReason: row.night_reason,
+    factors: row.score_factors, missingInputs: missingInputs(row), dayReason: row.day_reason, nightReason: row.night_reason,
     dayRating: row.day_rating, nightRating: row.night_rating,
     day: row.score_day, night: row.score_night, cloud: row.cloud_cover,
     low: row.cloud_low, mid: row.cloud_mid, high: row.cloud_high,

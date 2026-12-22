@@ -7,6 +7,9 @@ import { GridComponent, TooltipComponent } from 'echarts/components'
 import { SVGRenderer } from 'echarts/renderers'
 import { request } from '../api.js'
 import { isFresh, sourceLabel, weatherAt } from '../forecast.js'
+import { gapLabel, penaltyText } from '../scoreInputs.js'
+import { nightlightReference } from '../catalog.js'
+import { moonlessDurations, moonlessSlot, moonlessWeather } from '../moonless.js'
 import { stationOf } from '../station.js'
 import { beijing, bestWindow, clock, dateLabel, hour, sunAt } from '../time.js'
 import { directionAt } from '../solar.js'
@@ -41,6 +44,13 @@ const best = computed(() => bestWindow(props.forecast?.best, props.start))
 const solarTrip = computed(() => ['sunrise', 'sunset'].includes(props.forecast?.tripKey)
   ? props.forecast.trips?.[props.forecast.tripKey] : null)
 const alternative = computed(() => bestWindow(solarTrip.value?.visible_window, props.start))
+const nightTrip = computed(() => forecastReady.value && props.forecast.trips?.night)
+const moonlessChoices = computed(() => moonlessDurations.map(minutes => ({
+  minutes, slot:moonlessSlot(nightTrip.value, minutes, props.start),
+})))
+// 跟随“现在”可能裁短同一小时内缓存的推荐。只在用户点击时重查公开机位。
+const clippedNight = computed(() => Object.values(nightTrip.value?.moonless_windows ?? {})
+  .some(slot => Date.parse(slot?.start) < props.start))
 const themes = computed(() => Object.keys(props.forecast?.options ?? {}))
 const theme = computed(() => props.forecast?.theme ?? themes.value.find(key => {
   const period = props.forecast.options[key]
@@ -54,6 +64,7 @@ const directions = computed(() => [
 ].filter(([, value]) => value))
 const meta = computed(() => props.forecast?.meta)
 const glow = computed(() => props.forecast?.nightlight ?? props.spot.nightlight)
+const nightlight = computed(() => nightlightReference(glow.value))
 const station = computed(() => stationOf(props.spot,props.forecast))
 const fetchedAt = computed(() => Date.parse(meta.value?.fetched_at))
 const expires = computed(() => Date.parse(meta.value?.expires_at))
@@ -85,6 +96,8 @@ const isNight = computed(() => theme.value ? theme.value === '星空' : props.sp
 const score = computed(() => isNight.value ? weather.value.night : weather.value.day)
 const rating = computed(() => (isNight.value ? weather.value.nightRating : weather.value.dayRating) ?? weather.value.rating)
 const factors = computed(() => weather.value.factors)
+const scoreGap = computed(() => gapLabel(weather.value.missingInputs))
+const windowGap = computed(() => best.value && gapLabel(props.forecast.best.missing_inputs))
 const reason = computed(() => {
   const w = weather.value
   const byTheme = isNight.value ? w.nightReason : w.dayReason
@@ -230,12 +243,13 @@ watch([() => props.spot, () => props.forecast,
         <span>日景分<b>{{ weather.day }}</b></span>
         <span>星空分<b>{{ weather.night }}</b></span>
       </div>
+      <p v-if="scoreGap" class="hint score-gap">整点评分 · {{ scoreGap }}缺测，缺项未计分。</p>
       <p class="reason" v-if="!demo">{{ reason }}</p>
       <details v-if="factors" class="more">
         <summary>评分依据 · {{ clock(Math.floor(ms / hour) * hour) }} 整点</summary>
         <p>日景基础 {{ factors.base_day }} 分，日光系数 {{ factors.day_light_pct }}%</p>
         <p>星空基础 {{ factors.base_night }} 分，暗度系数 {{ factors.night_dark_pct }}%</p>
-        <p>降水 −{{ factors.precipitation_penalty }} · 阵风 −{{ factors.gust_penalty }} · 星空月光 −{{ factors.moon_penalty }}</p>
+        <p>{{ penaltyText(factors, weather.missingInputs) }}</p>
         <p>{{ forecast.explanation }}</p>
         <p>{{ forecast.scoreVersion }} · 经验规则，未按实拍样本校准。未计入局部遮挡。</p>
       </details>
@@ -253,7 +267,9 @@ watch([() => props.spot, () => props.forecast,
         <span>{{ best.label }}　›</span>
       </button>
       <p v-else-if="forecast?.visibleTrip" class="hint">最新预报中没有可确认太阳上缘可见的{{ theme }}窗口。</p>
+      <p v-else-if="forecast?.moonless" class="hint">最新预报中没有可确认的连续 {{ forecast.moonless }} 分钟无月黑夜窗口。</p>
       <p v-else-if="theme" class="hint">当前时间轴没有可用的{{ theme }}窗口。</p>
+      <p v-if="windowGap" class="hint window-gap">推荐时段 · {{ windowGap }}有缺测，缺项未计分。</p>
       <p v-if="obscured" class="hint">窗口中点预计有山体遮日，可参考下方地形首露与末见时刻。</p>
       <div v-if="solarTrip && Object.hasOwn(solarTrip,'visible_window')" class="theme-options sun-choice">
         <template v-if="forecast.visibleTrip">
@@ -262,6 +278,25 @@ watch([() => props.spot, () => props.forecast,
         </template>
         <button v-else-if="alternative" type="button" @click="emit('trip',forecast.tripKey,true)">转到地形可见时段 · {{ alternative.visibleMinutes }} 分钟</button>
         <span v-else>本次黄金时段内暂无地形可见分钟，可能被遮挡或缺少地形数据。</span>
+      </div>
+      <div v-if="nightTrip?.moonless_windows && !solarTrip" class="theme-options moonless-choice" role="group" aria-label="当晚连续无月黑夜">
+        <span>当晚连续无月黑夜 · 含次日凌晨</span>
+        <button v-for="{minutes,slot} in moonlessChoices" :key="minutes" type="button"
+          :disabled="!slot" :aria-pressed="forecast.moonless === minutes"
+          :title="slot ? '跳至该时段中点' : '无符合时长的有效预报窗口'"
+          @click="emit('trip','night',false,minutes)">{{ minutes }} 分钟</button>
+        <template v-if="clippedNight">
+          <span>时间轴已越过部分窗口起点，已隐藏不足时长的推荐。</span>
+          <button v-if="online && !forecast.oneOff && spot.is_custom === false && !spot.temporary"
+            type="button" @click="emit('retry')">按当前起点重选</button>
+        </template>
+        <span v-else-if="!moonlessChoices.some(item => item.slot)">暂无满足时长的有效窗口。</span>
+        <span v-if="forecast.moonless && best" class="moonless-summary">
+          {{ moonlessWeather(forecast.best) }}<br>
+          卫星夜光 · {{ nightlight.label }}<template v-if="nightlight.light != null"> {{ glow.units }}（{{ glow.period }}）</template>，仅供选址参考。<br>
+          太阳高度 ≤ −18° 且月心在地平线下。按各小时覆盖分钟加权评分，结束时刻不计入。
+        </span>
+        <button v-if="forecast.moonless" type="button" @click="emit('trip','night',false,0)">查看原推荐时段</button>
       </div>
       </template>
     </div>
@@ -325,6 +360,8 @@ watch([() => props.spot, () => props.forecast,
 .theme-options { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:12px; color:var(--muted); }
 .theme-options button { padding:4px 8px; border:1px solid var(--line); border-radius:6px; }
 .theme-options [aria-pressed=true] { color:var(--gold); border-color:currentColor; }
+.moonless-choice span { flex-basis:100%; line-height:1.5 }
+.moonless-choice button:disabled { opacity:.55; cursor:not-allowed }
 .detail {
   padding: 16px;
   font-variant-numeric: tabular-nums;
@@ -488,6 +525,7 @@ strong {
 }
 .best:hover { text-decoration: underline; }
 .source span { display: block; color: var(--gold); }
+.score-gap, .window-gap { color:var(--gold); line-height:1.5 }
 
 .switch {
   width: 100%;

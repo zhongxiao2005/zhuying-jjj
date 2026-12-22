@@ -1,4 +1,5 @@
 import regions from './preview/regions.json' with { type: 'json' }
+import { endpoint } from './directions.js'
 import { request } from './api.js'
 
 // DataV GeoAtlas 的京、津、冀省级轮廓（示意）。第 4 个要素由河北外缘和天津海岸拼成，
@@ -42,6 +43,13 @@ export function regionAt(lng, lat) {
   return hebei.properties.name
 }
 
+// 地图点选、手输坐标、恢复计划沿用同一个范围与过近检查。精确距离由 PostGIS 复核。
+export function targetProblem(spot, point) {
+  if (!regionAt(point?.lng, point?.lat)) return '请在京津冀范围内选择目标'
+  const delta = Math.hypot((point.lng-spot.lng)*Math.cos(point.lat*Math.PI/180),point.lat-spot.lat)
+  return delta < 0.00001 ? '请选离机位更远的目标' : ''
+}
+
 // 光污染范围仅用于演示，圆心和半径（公里）沿用示例图层。
 const zones = [
   [116.4, 39.9, 32, '#ff6245'], [117.2, 39.1, 28, '#ff6245'], [114.5, 38.04, 23, '#ff6245'],
@@ -78,6 +86,11 @@ export function initRegionalLayers(map) {
     id: 'zones', type: 'fill', source: 'zones', layout: { visibility: 'none' },
     paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.24 },
   })
+  map.addSource('view-sector', {type:'geojson', data:collection([])})
+  map.addLayer({id:'view-sector', type:'fill', source:'view-sector',
+    paint:{'fill-color':'#65e3da', 'fill-opacity':0.22}})
+  map.addLayer({id:'view-edge', type:'line', source:'view-sector',
+    paint:{'line-color':'#65e3da', 'line-width':1.6, 'line-opacity':0.9}})
   map.addSource('sight', { type: 'geojson', data: collection([]) })
   map.addLayer({
     id: 'sight', type: 'line', source: 'sight', layout: { visibility: 'none' },
@@ -173,6 +186,18 @@ export function sightReason(spot) {
   if (target.approximate === true || legacyOffset) return label + '使用演示坐标，无法确定拍摄方向。'
   if (target.lng === spot.lng && target.lat === spot.lat) return label + '与机位坐标重合，无法确定方向。'
   return ''
+}
+
+// 扇形与方向线同在裁剪层下。单位为米，角度从真北顺时针量取，跨北保持同一条短弧。
+export function syncSector(map, spot, sector) {
+  const source = map.getSource('view-sector')
+  const {bearing, fov, distance} = sector ?? {}
+  if (![spot?.lng,spot?.lat,bearing,fov,distance].every(Number.isFinite) ||
+      fov <= 0 || fov >= 180 || distance <= 0) return source.setData(collection([]))
+  const origin = [spot.lng,spot.lat]
+  const sides = 2 * Math.ceil(fov / 4)
+  const arc = Array.from({length:sides+1}, (_,i) => endpoint(spot,bearing + (0.5 - i/sides)*fov,distance/1000))
+  source.setData(feature('Polygon',[[origin,...arc,origin]]))
 }
 
 export function syncRegionalLayers(map, layers, spot) {

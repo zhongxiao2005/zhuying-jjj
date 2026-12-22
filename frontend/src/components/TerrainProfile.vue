@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 const props = defineProps({ profile: {type:Object, required:true} })
 const emit = defineEmits(['height'])
 const height = ref(props.profile.target_height_m)
+watch(() => props.profile.target_height_m, value => { height.value = value })
 const pointIndex = ref(0)
 const points = computed(() => props.profile.samples)
 const current = computed(() => points.value[pointIndex.value])

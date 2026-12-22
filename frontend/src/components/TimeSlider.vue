@@ -81,7 +81,13 @@ function play() {
     if (next >= end.value) pause()
   }, 180)
 }
-defineExpose({ pause, seek })
+function restore(anchor, time) {
+  stopFollowing()
+  pause()
+  start.value = anchor
+  ms.value = time
+}
+defineExpose({ pause, seek, restore })
 onMounted(() => {
   if (following.value) followNow()
   document.addEventListener('visibilitychange', resumeClock)
@@ -123,7 +129,7 @@ onBeforeUnmount(() => {
         :aria-label="full ? '未来48小时时间轴' : limitLabel" :aria-valuetext="dateLabel(ms) + clock(ms)"
         @input="seek(Number($event.target.value))">
       <span v-if="best" class="best-period" role="img"
-        :aria-label="(sample ? '示例窗口 ' : best.visibleMinutes ? '地形可见窗口 ' : '最佳窗口 ') + best.label"
+        :aria-label="(sample ? '示例窗口 ' : best.visibleMinutes ? '地形可见窗口 ' : forecast?.moonless ? '连续无月黑夜 ' + forecast.moonless + ' 分钟 ' : '最佳窗口 ') + best.label"
         :style="{'--offset':position(best.left), width:fraction(Math.min(best.right, end) - best.left)}" />
       <div class="ticks">
         <span v-for="(tick, i) in ticks" :key="tick">{{ full && i === 8 ? '+48h' : clock(tick) }}</span>

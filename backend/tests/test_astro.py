@@ -94,6 +94,7 @@ def test_best_window_only_uses_shootable_hours_and_first_48_hours():
     assert day["score"] == day["score_day"]
     assert day["best_window"] == {
         "start": rows[10]["time"], "end": rows[12]["time"], "score": 96,
+        "missing_inputs": ["precipitation", "precipitation_probability", "wind_gusts"],
     }
     night = build_window(SPOT, rows)["best_window"]
     start = datetime.fromisoformat(night["start"])
@@ -177,7 +178,10 @@ def test_golden_time_uses_daylight_inside_forecast_hour_and_respects_anchor():
     data = build_window(SPOT, raw, anchor=anchor)
     assert data["hourly"][0]["sun_elevation"] < -6 and data["hourly"][0]["score_day"] < 100
     # 整点光线不佳，但 07:43 已经过日出，08:00 后预报变差。
-    assert data["best_windows"]["日出"] == {"start": anchor.isoformat(), "end": raw[1]["time"], "score": 100}
+    assert data["best_windows"]["日出"] == {
+        "start": anchor.isoformat(), "end": raw[1]["time"], "score": 100,
+        "missing_inputs": ["precipitation", "precipitation_probability", "wind_gusts"],
+    }
     assert data["best_window"] is None and data["best_windows"]["星空"] is None
     late = datetime.fromisoformat("2026-12-21T08:30:00+08:00")
     assert build_window(SPOT, raw, anchor=late)["best_windows"]["日出"] is None
@@ -211,6 +215,7 @@ def test_last_partial_hour_stays_inside_48_hours_and_matches_single_hour_scoring
     full = build_window(spot, raw, anchor=anchor)
     assert full["best_window"] == {
         "start": raw[48]["time"], "end": "2026-12-23T10:17:00+08:00", "score": 100,
+        "missing_inputs": ["precipitation", "precipitation_probability", "wind_gusts"],
     }
     ranked = build_window(spot, raw[:49], anchor=anchor)
     for index in (0, 8, 24, 48):

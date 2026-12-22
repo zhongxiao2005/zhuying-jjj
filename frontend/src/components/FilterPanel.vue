@@ -4,6 +4,7 @@ import { ChevronDown, Layers, RotateCcw, SlidersHorizontal } from '@lucide/vue'
 import { hasPanorama } from '../preview/panoramas.js'
 import { onlinePanorama, siteReview, stationWarning } from '../preview/fieldNotes.js'
 import { sortedSpots, tripKinds, byNightlight, visibleWindowHint } from '../catalog.js'
+import { moonlessDurations, moonlessHint, moonlessWeather } from '../moonless.js'
 import { useRanking } from '../forecast.js'
 import { setLayer, sightReason } from '../regionalLayers.js'
 import { clock, dateLabel, day } from '../time.js'
@@ -15,6 +16,7 @@ const layers = defineModel('layers')
 const emit = defineEmits(['select', 'reset'])
 const open = ref(false)
 const more = ref(false)
+defineExpose({collapse() { open.value = false }})
 const themes = computed(() => [...new Set(props.spots.flatMap(s => s.themes))])
 function toggleTheme(t) {
   const selected = filters.value.themes
@@ -30,13 +32,16 @@ const { report, rankStatus, retry } = useRanking(active, computed(() => props.st
 const sunTrip = computed(() => trip.value && trip.value.key !== 'night')
 // 两个复选框共用一个筛选值。只变更本地榜单，保持查询时间、模式和响应缓存不变。
 const sunFilter = ref('')
+const moonless = ref(0)
+const darkMinutes = computed(() => props.online && ranking.value === 'stars' ? moonless.value : 0)
+const darkHint = computed(() => darkMinutes.value ? moonlessHint(report.value, darkMinutes.value) : '')
 const reselect = computed(() => sunTrip.value && sunFilter.value === 'visible')
 const visibilityHint = computed(() => reselect.value ? visibleWindowHint(report.value, ranking.value) : '')
 const terrainLabel = {visible:'上缘可见', blocked:'山体遮挡', below_horizon:'地平线下', unknown:'地形未知'}
 function orderNow() {
   if (lightMode.value) return byNightlight(props.filtered)
   return sortedSpots(props.filtered, report.value, props.ms, ranking.value, Date.now(), props.start,
-    props.online ? sunFilter.value : '')
+    props.online ? sunFilter.value : '', darkMinutes.value)
 }
 const ordered = computed(orderNow)
 const selectedId = computed(() => ordered.value.find(row => row.spot.id === props.spot?.id)?.spot.id ?? '')
@@ -44,6 +49,7 @@ const stamp = computed(() => trip.value
   ? dateLabel(props.start + (ranking.value === 'sunrise' ? day : 0)) + ' ' + trip.value.theme
   : dateLabel(props.ms) + ' ' + clock(props.ms))
 const ranked = computed(() => ordered.value.filter(row => row.score != null))
+const nightlightSample = computed(() => ranked.value.find(row => row.nightlight?.light != null)?.spot.nightlight)
 const observed = computed(() => ordered.value.filter(row => row.light != null))
 const lowSamples = computed(() => ordered.value.filter(row => row.label === '样本少').length)
 const sightWarning = computed(() => sightReason(props.spot))
@@ -78,7 +84,7 @@ function choose(id, rankedOnly = false) {
         @keydown.enter.prevent="choose()">
       <select aria-label="选择机位" :value="selectedId" @change="choose($event.target.value)">
         <option disabled value="">{{ ordered.length ? '选择机位' : '没有符合条件的机位' }}</option>
-        <option v-for="{spot:s, score, label} in ordered" :key="s.id" :value="s.id">{{ lightMode ? label + ' · ' : score == null ? '' : score + ' 分 · ' }}{{ s.region }} · {{ s.name }}{{ hasPanorama(s) ? ' · 360°' : '' }}{{ onlinePanorama(s) ? ' · 外站全景' : '' }}{{ stationWarning(s) ? ' · ' + stationWarning(s) : '' }}</option>
+        <option v-for="{spot:s, score, label, gap} in ordered" :key="s.id" :value="s.id">{{ lightMode ? label + ' · ' : score == null ? '' : score + ' 分 · ' }}{{ s.region }} · {{ s.name }}{{ gap ? ' · 缺测 ' + gap : '' }}{{ hasPanorama(s) ? ' · 360°' : '' }}{{ onlinePanorama(s) ? ' · 外站全景' : '' }}{{ stationWarning(s) ? ' · ' + stationWarning(s) : '' }}</option>
       </select>
       <select v-model="filters.media" aria-label="实景类型">
         <option value="">全部实景类型</option>
@@ -116,20 +122,29 @@ function choose(id, rankedOnly = false) {
           <label><input type="checkbox" v-model="sunFilter" true-value="midpoint" false-value=""> 只看中点太阳上缘可见的机位</label>
           <label><input type="checkbox" v-model="sunFilter" true-value="visible" false-value=""> 按太阳上缘可见分钟重选</label>
         </template>
-        <div>{{ stamp }} · {{ rankStatus || (trip && !ranked.length ? '无可用窗口' : ranked.length + ' 个机位有有效预报') }}</div>
+        <select v-if="ranking === 'stars'" v-model.number="moonless" aria-label="连续无月黑夜">
+          <option :value="0">原推荐 · 不限无月时长</option>
+          <option v-for="minutes in moonlessDurations" :key="minutes" :value="minutes">连续无月黑夜 · {{ minutes }} 分钟</option>
+        </select>
+        <div>{{ stamp }} · {{ rankStatus || (darkMinutes ? ranked.length + ' 个机位满足时长' : trip && !ranked.length ? '无可用窗口' : ranked.length + ' 个机位有有效预报') }}</div>
         <small v-if="visibilityHint" role="status" class="verify">{{ visibilityHint }}</small>
+        <small v-if="darkHint" role="status" class="verify">{{ darkHint }}</small>
         <button v-for="row in ranked.slice(0, 5)" :key="row.spot.id" @click="choose(row.spot.id, true)">
           <span><span class="name">{{ row.spot.name }}</span>
             <small v-if="stationWarning(row.spot)" class="verify" :title="siteReview(row.spot)?.access_note">{{ stationWarning(row.spot) }}</small>
             <small v-if="row.period">{{ row.period.label }}</small>
+            <small v-if="row.nightlight" class="moonless-summary">{{ moonlessWeather(row.slot) }}<br>卫星夜光 · {{ row.nightlight.label }}</small>
+            <small v-if="row.gap" class="verify score-gap">缺测 · {{ row.gap }}</small>
             <small v-if="reselect">地形可见 · {{ row.slot.visible_minutes }} 分钟</small>
             <small v-else-if="sunTrip">中点 · {{ terrainLabel[row.slot.terrain_status] || '地形未知' }}</small></span><b>{{ row.score }} 分</b>
         </button>
+        <small v-if="ranked.some(row => row.gap)">缺测项未计分，分数可能偏高。</small>
         <button v-if="rankStatus && !rankStatus.includes('正在') && !report?.retry_at" @click="retry++">重新查询</button>
-        <small v-if="trip">{{ reselect ? '在黄金时段内按连续可见的整分钟重选并排名' : '按各机位最佳时段排名' }}，点选跳至中点。{{ sunTrip ? '可见性仅按地形估算，未计入天气、建筑和树木。' : '含次日凌晨。' }}</small>
+        <small v-if="darkMinutes">含次日凌晨，结束时刻不计入。按时段加权星空分排名，点选跳至中点。<template v-if="nightlightSample">同分优先 VIIRS {{ nightlightSample.period }} 辐亮度较低者（{{ nightlightSample.units }}），仅供选址参考。</template></small>
+        <small v-else-if="trip">{{ reselect ? '在黄金时段内按连续可见的整分钟重选并排名' : '按各机位最佳时段排名' }}，点选跳至中点。{{ sunTrip ? '可见性仅按地形估算，未计入天气、建筑和树木。' : '含次日凌晨。' }}</small>
         <small v-else>公开机位按整点预报排序，示例及过期数据不参与。</small>
       </div>
-      <div class="row"><b>区域</b><button class="reset" @click="ranking = ''; sunFilter = ''; emit('reset')"><RotateCcw />重置</button></div>
+      <div class="row"><b>区域</b><button class="reset" @click="ranking = ''; sunFilter = ''; moonless = 0; emit('reset')"><RotateCcw />重置</button></div>
       <div class="choices region">
         <button v-for="r in ['全部', '北京', '天津', '河北']" :key="r"
           :aria-pressed="filters.region === r" @click="filters.region = r">{{ r }}</button>
@@ -170,6 +185,7 @@ input[type=search] { width:100%; margin-top:12px; font-size:13px }
 .rankings button b { white-space:nowrap }
 .rankings button span { text-align:left }
 .rankings button span small { display:block; font-size:11px; line-height:1.5 }
+.rankings .score-gap, .rankings .moonless-summary { white-space:normal }
 .rankings button:hover,.rankings b { color:var(--gold) }
 .rankings small { color:var(--muted) }
 #sight-reason { grid-column:1 / -1; color:var(--muted); line-height:1.5; overflow-wrap:anywhere }

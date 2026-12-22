@@ -1,6 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { Aperture, GitCompareArrows, Plus, MapPin, View } from '@lucide/vue'
+import { BookMarked, Aperture, GitCompareArrows, Plus, MapPin, View } from '@lucide/vue'
 import RegionalMap from './components/RegionalMap.vue'
 import PrivateWeather from './components/PrivateWeather.vue'
 import PhotoPreview from './components/PhotoPreview.vue'
@@ -11,10 +11,11 @@ import TimeSlider from './components/TimeSlider.vue'
 import LiveClock from './components/LiveClock.vue'
 import AddSpotModal from './components/AddSpotModal.vue'
 import { spots as sampleSpots } from './demo.js'
-import { bestWindow, currentMinute } from './time.js'
+import { beijing, bestWindow, currentMinute, datePlan } from './time.js'
 import { listSpots, request, saveSpot, updateSpot, deleteSpot } from './api.js'
-import { matches, tripKind } from './catalog.js'
-import { readPlan, writePlan } from './planLink.js'
+import { targetProblem } from './regionalLayers.js'
+import { matches, moonlessSlot, tripKind } from './catalog.js'
+import { readPlan, timelineEnd, writePlan } from './planLink.js'
 import { hasPhoto, clearPhotos, movePhotos } from './preview/photos.js'
 import { reviewedTarget } from './preview/fieldNotes.js'
 import SpotActions from './components/SpotActions.vue'
@@ -22,6 +23,7 @@ import ShootingTarget from './components/ShootingTarget.vue'
 import { isFresh, sourceLabel, useForecasts } from './forecast.js'
 
 // 图表只在需要显示相应面板时加载，不阻塞地图初始化。
+const PlanBook = defineAsyncComponent(() => import('./components/PlanBook.vue'))
 const SpotDetailCard = defineAsyncComponent(() => import('./components/SpotDetailCard.vue'))
 const ComparePanel = defineAsyncComponent(() => import('./components/ComparePanel.vue'))
 const PanoramaViewer = defineAsyncComponent(() => import('./components/PanoramaViewer.vue'))
@@ -53,6 +55,13 @@ const saveError = ref('')
 const picking = ref(false)
 const aiming = ref(false)
 const target = ref(null)
+const height = ref(0)
+const lens = ref(null)
+const measurement = ref(null)
+watch([target,height], () => { measurement.value = null }, {flush:'sync'})
+const sector = ref(null)
+const library = ref(false)
+watch(target, () => { height.value = 0; lens.value = null; sector.value = null }, {flush:'sync'})
 const targetWarning = ref('')
 const sightSpot = computed(() => current.value && target.value
   ? { ...current.value, target_peak: target.value, target: target.value.name } : current.value)
@@ -66,16 +75,14 @@ function chooseTarget() {
 function placePoint(point) {
   if (picking.value) return modal.value?.applyPosition(point)
   if (!aiming.value || !current.value) return
-  const distance = Math.hypot((point.lng-current.value.lng)*Math.cos(point.lat*Math.PI/180), point.lat-current.value.lat)
-  if (distance < 0.00001) {
-    targetWarning.value = '请选离机位更远的目标'
-    return
-  }
+  targetWarning.value = targetProblem(current.value,point)
+  if (targetWarning.value) return
   setTarget({ lng:point.lng, lat:point.lat, name:'手选目标', approximate:false })
 }
-function setTarget(point) {
+function setTarget(point, initialHeight = 0) {
   if (!point) return
   target.value = point
+  height.value = initialHeight
   layers.value.sight = true
   aiming.value = false
 }
@@ -110,7 +117,7 @@ function themeForDetail(theme) {
   trip.value = null
   windowTheme.value = theme
 }
-watch(start, () => { trip.value = null })
+watch(start, () => { trip.value = null }, { flush:'sync' })
 watch(current, (next, previous) => {
   if (previous?.temporary && previous.id !== next?.id) clearPhotos(previous.id)
   themeForDetail('')
@@ -123,21 +130,23 @@ const forecast = computed(() => {
   if (trip.value && data?.trips && isFresh(data) && (data.anchor === start.value || trip.value.fromDetail)) {
     const option = trip.value
     const slot = data.trips[option.key]
-    const best = option.visible ? slot?.visible_window : slot
-    return { ...data, best, theme:option.theme, trip:option.label, tripKey:option.key, visibleTrip:!!option.visible }
+    const best = option.moonless ? moonlessSlot(slot,option.moonless,start.value) : option.visible ? slot?.visible_window : slot
+    return { ...data, best, theme:option.theme, trip:option.label, tripKey:option.key, moonless:option.moonless, visibleTrip:!!option.visible }
   }
   const theme = windowTheme.value
   if (!theme || !Object.hasOwn(data?.options ?? {}, theme)) return data
   return { ...data, best: data.options[theme], theme }
 })
 // 从详情切换窗口只移动时间轴，不重置机位、地图目标或单次预报授权。
-function seekTrip(key, visible = true) {
+function seekTrip(key, visible = true, moonless = 0) {
   const data = forecasts.get(current.value?.id)
-  if (!isFresh(data) || !['sunrise','sunset'].includes(key)) return
+  if (!isFresh(data) || !['sunrise','sunset','night'].includes(key)) return
   const slot = data.trips?.[key]
-  const period = bestWindow(visible ? slot?.visible_window : slot, start.value)
+  const kind = tripKind(key === 'night' ? 'stars' : key, visible, moonless)
+  const period = bestWindow(kind.moonless ? moonlessSlot(slot,moonless,start.value)
+    : kind.visible ? slot?.visible_window : slot, start.value)
   if (!period) return
-  trip.value = { ...tripKind(key, visible), fromDetail:true }
+  trip.value = { ...kind, fromDetail:true }
   timeline.value?.seek(period.target)
 }
 const status = computed(() => {
@@ -305,9 +314,56 @@ async function removeSpot() {
     saving.value = false
   }
 }
+const filterPanel = ref(null)
+const draft = computed(() => {
+  const spot = current.value
+  if (!spot || spot.temporary) return null
+  return {spot, ms:ms.value, start:start.value, is3D:is3D.value, theme:trip.value?.theme || windowTheme.value,
+    trip:trip.value, lens:lens.value, measurement:measurement.value, height:height.value, target:target.value, compared:compared.value}
+})
+function seekDate(time) {
+  if (time >= start.value && time <= timelineEnd(start.value)) return timeline.value?.seek(time)
+  if (!Number.isFinite(time)) return
+  const plan = datePlan(beijing(time).slice(0,10),time)
+  if (plan) timeline.value?.restore(plan.start,plan.ms)
+}
+function openLibrary() {
+  // 标题、快照和导出卡共用打开时的北京时间，跨分钟也不滚动。
+  if (draft.value) timeline.value?.seek(ms.value)
+  else timeline.value?.pause()
+  regionalMap.value?.cancelInspect()
+  expanded.value = false
+  library.value = true
+}
+function visitSaved(spot) {
+  library.value = false
+  filters.value = {...defaults}
+  filterPanel.value?.collapse()
+  select(spot)
+}
+function restorePlan(item) {
+  showDemo.value = false
+  is3D.value = item.is3D
+  compared.value = item.compared
+  timeline.value?.restore(item.start, item.ms)
+  visitSaved(item.spot)
+  if (item.target) setTarget(item.target)
+  else {
+    target.value = null
+    layers.value.sight = false
+  }
+  height.value = item.height
+  lens.value = item.lens
+  themeForDetail(item.theme)
+  const rule = item.trip
+  if (rule) trip.value = {...tripKind(rule.key === 'night' ? 'stars' : rule.key,rule.visible,rule.moonless), fromDetail:true}
+  // 不沿用上次页内授权及预报，使用恢复后的时段重新读取。
+  invalidate(item.spot.id)
+}
 function escape(event) {
   if (event.key !== 'Escape' || saving.value) return
-  if (scene.value) scene.value = null
+  if (library.value) library.value = false
+  else if (scene.value) scene.value = null
   else if (aiming.value) aiming.value = false
   else if (picking.value) picking.value = false
   else if (adding.value) adding.value = false
@@ -326,7 +382,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', escape))
     <RegionalMap ref="regionalMap" :key="mapInstance" :recovery="recovery" @recreate="recreateMap"
       v-model:is3D="is3D" :spot="current" :spots="filtered" :ms="ms" :layers="layers" :forecast="forecast"
       :show-extras="showExtras" :panorama-open="!!scene" @panorama="openScene"
-      :sight-spot="sightSpot" :picking="picking || aiming" @select="select" @inspect="inspect" @pick="placePoint" />
+      :sight-spot="sightSpot" :sector="aiming || picking ? null : sector" :picking="picking || aiming" @select="select" @inspect="inspect" @pick="placePoint" />
     <div v-if="aiming" class="glass pick-hint">
       {{ targetWarning || '点选拍摄目标' }}<button class="btn" @click="aiming = false">取消选目标</button>
     </div>
@@ -334,6 +390,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', escape))
       <div class="brand"><Aperture /><h1>逐影京津冀</h1><span>{{ status }}</span></div>
       <LiveClock />
       <div class="actions">
+        <button class="glass btn library-toggle" aria-label="拍摄计划与收藏" :disabled="comparing || adding || checking"
+          @click="openLibrary"><BookMarked />计划</button>
         <button class="glass btn pano-gallery" aria-label="实景地图" :disabled="comparing || adding"
           :title="hasPanorama(current) ? '进入当前机位 360° 全景' : hasPhoto(current) ? '查看当前机位实拍原片' : '浏览 360° 全景和实拍照片'"
           @click="openScene(current)">
@@ -345,7 +403,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', escape))
         <button v-if="catalog === 'offline'" class="glass btn" :disabled="checking" title="需启动本地后端后再保存机位" @click="loadCatalog">重连机位库</button>
         <button v-else class="btn primary" :disabled="checking || saving" @click="beginAdd()"><Plus />添加机位</button>
       </div>
-      <FilterPanel v-model:filters="filters" v-model:layers="layers" :filtered="filtered" :is3D="is3D"
+      <FilterPanel ref="filterPanel" v-model:filters="filters" v-model:layers="layers" :filtered="filtered" :is3D="is3D"
         :spot="sightSpot" :spots="spots" :ms="ms" :start="start"
         :online="catalog === 'online'" @reset="filters = { ...defaults }" @select="select" />
       <SpotDetailCard v-if="showDetail && current" :key="current.id + '/' + current.revision" :spot="current" :spots="filtered" :ms="ms" :start="start" :forecast="forecast"
@@ -354,8 +412,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', escape))
         :compared="compared.includes(current)" :full="compared.length === 3"
         @close="showDetail = false" @toggle="toggleCompare" @select="select">
         <SpotActions :key="current.id" :spot="current" :plan="plan" :online="catalog === 'online' && !checking" @edit="beginAdd(true)" />
-        <ShootingTarget :spot="current" :target="target" :ms="ms" :start="start" :forecast="forecast"
-          @seek="timeline?.seek($event)" @choose="chooseTarget" @use-target="setTarget" @clear="target = null; layers.sight = false" />
+        <ShootingTarget @measurement="measurement = $event" v-model:lens="lens" @sector="sector = $event" v-model:height="height" :spot="current" :target="target" :ms="ms" :start="start" :forecast="forecast"
+          @seek="seekDate" @choose="chooseTarget" @use-target="setTarget" @clear="target = null; layers.sight = false" />
           <PanoramaEntry :spot="current" @open="openScene" @album="openScene(current,true)" />
         <PhotoPreview :spot="current" :ms="ms" :forecast="forecast" :show-demo="showDemo" v-model:expanded="expanded" />
         <PrivateWeather v-if="catalog === 'online' && (current.temporary || current.is_custom)"
@@ -369,6 +427,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', escape))
       <TimeSlider ref="timeline" v-model="ms" v-model:start="start" :initial-time="initial.ms"
         :spot="current ?? {lng:116.4, lat:39.9}" :forecast="forecast" :show-demo="showDemo" />
     </div>
+    <PlanBook v-if="library" :spots="spots" :draft="draft" :forecast="forecast" @close="library=false" @restore="restorePlan" @visit="visitSaved" />
     <AddSpotModal v-if="adding" ref="modal" v-model:picking="picking" :spot="current" :saving="saving" :error="saveError"
       :editing="editing" @remove="removeSpot" @close="adding = false" @save="addSpot" />
     <PanoramaViewer v-if="!scene?.album && hasPanorama(scene?.spot)" :spot="scene.spot" :spots="panoramaSpots"

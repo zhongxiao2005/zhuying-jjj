@@ -110,6 +110,8 @@ export function terrainLight() {
   return {
     type:'custom', id:'sun-relief', terrainTileRevision:0, render() {},
     update(on, az, alt, exaggeration) {
+      // 关闭时只需首次清掉旧光照。之后拨动时间轴不应让地形纹理缓存失效。
+      if (!on && !enabled) return
       // 地图辅助光：夜间仍可辨认山脊，放大高程时限制阴影长度。
       const azimuth = alt < 0 ? 266 : Math.round(az)
       const altitude = alt < 0 ? 22 : Math.min(65,14+Math.round(alt)*0.8)
@@ -139,6 +141,7 @@ export function terrainLight() {
         if (!map) return
         // 用平方根编码给平原和山麓保留更多精度，只用于着色。
         samples = Uint8Array.from(levels[grid.zoom].values,h=>Math.round(255*Math.sqrt(h/3000)))
+        if (!enabled) return
         this.terrainTileRevision++
         map.triggerRepaint()
       }).catch(() => console.warn('区域高程不可用，保留在线地形'))

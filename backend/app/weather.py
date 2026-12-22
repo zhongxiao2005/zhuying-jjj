@@ -70,14 +70,23 @@ def _number(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
+def _extra_value(key, value):
+    # 在线响应与历史缓存走同一套校验，缺失、越界、错误类型都保留为缺测。
+    if not _number(value) or (key != "temperature" and value < 0):
+        return None
+    if key in ("relative_humidity", "precipitation_probability") and value > 100:
+        return None
+    return value
+
+
 def _extras(hourly, index, next_hour):
     # Open-Meteo 的雨量、降水概率和阵风代表该时间戳之前一小时。
     # 界面用起点表示时段，故 07:00 的这三项取 08:00 记录，湿度仍用 07:00。
     values = MISSING_EXTRAS.copy()
     # 温度只用于展示，缺测不影响评分。负温和零度都是有效读数。
     temperatures = hourly.get("temperature_2m")
-    if isinstance(temperatures, list) and index < len(temperatures) and _number(temperatures[index]):
-        values["temperature"] = temperatures[index]
+    if isinstance(temperatures, list) and index < len(temperatures):
+        values["temperature"] = _extra_value("temperature", temperatures[index])
     for key, field in EXTRA_FIELDS.items():
         series = hourly.get(field)
         if key != "relative_humidity" and not next_hour:
@@ -85,12 +94,7 @@ def _extras(hourly, index, next_hour):
         pos = index if key == "relative_humidity" else index + 1
         if not isinstance(series, list) or pos >= len(series):
             continue
-        value = series[pos]
-        if not _number(value) or value < 0:
-            continue
-        if key in ("relative_humidity", "precipitation_probability") and value > 100:
-            continue
-        values[key] = value
+        values[key] = _extra_value(key, series[pos])
     return values
 
 
@@ -197,7 +201,11 @@ def _select(rows, times):
     by_time = {row["time"]: row for row in rows}
     if all(stamp.isoformat() in by_time for stamp in times):
         # 旧缓存没有附加字段，保留有效的原预报，新增指标用 null 标注缺测。
-        return [{**MISSING_EXTRAS, **by_time[stamp.isoformat()]} for stamp in times]
+        selected = []
+        for stamp in times:
+            row = by_time[stamp.isoformat()]
+            selected.append({**row, **{k: _extra_value(k, row.get(k)) for k in MISSING_EXTRAS}})
+        return selected
     return []
 
 

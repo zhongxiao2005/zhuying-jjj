@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { endpoint, skyRays } from '../src/directions.js'
-import { addNightlights, initRegionalLayers, regionAt, setLayer, sightReason, syncRegionalLayers } from '../src/regionalLayers.js'
+import { addNightlights, initRegionalLayers, regionAt, setLayer, sightReason, syncRegionalLayers, syncSector, targetProblem } from '../src/regionalLayers.js'
 import { distances, photoLocation } from '../src/preview/photos.js'
 
 const manifest = JSON.parse(readFileSync(new URL('../../data/nightlights/viirs-202510.json', import.meta.url), 'utf8'))
@@ -46,6 +46,32 @@ function stubNightlights(t, decode) {
     else delete globalThis.createImageBitmap
   })
 }
+
+test('坐标输入、点选与计划恢复使用相同的区内和距离限制', () => {
+  const origin = {lng:115.5,lat:39.98}
+  for (const point of [null, {}, {lng:'115.52',lat:39.97}, {lng:110,lat:39.97}])
+    assert.match(targetProblem(origin,point),/京津冀/)
+  assert.match(targetProblem(origin,origin),/更远/)
+  assert.match(targetProblem(origin,{lng:115.500001,lat:39.98}),/更远/)
+  assert.equal(targetProblem(origin,{lng:115.52,lat:39.97}),'')
+})
+
+test('镜头水平扇形按米数跨正北、闭环并位于裁剪层下，收起即清除', t => {
+  stubNightlights(t, async () => ({}))
+  const map = testMap()
+  initRegionalLayers(map)
+  const order = map.layers.map(l => l.id)
+  for (const id of ['view-edge','view-sector']) assert.ok(order.indexOf(id) >= 0 && order.indexOf(id) < order.indexOf('region-mask'))
+  const spot = {lng:116, lat:40}
+  syncSector(map,spot,{bearing:0,fov:40,distance:1000})
+  const source = map.getSource('view-sector')
+  const [ring] = source.data.geometry.coordinates
+  assert.deepEqual(ring[0],ring.at(-1))
+  assert.ok(ring[1][0] > 116 && ring.at(-2)[0] < 116)
+  assert.deepEqual(ring[(ring.length-1)/2],endpoint(spot,0,1))
+  syncSector(map,spot,null)
+  assert.deepEqual(source.data.features,[])
+})
 
 test('夜光图层按元数据四角定位，位于不透明区域遮罩和视线下，和示意区互斥', async t => {
   const image = {}

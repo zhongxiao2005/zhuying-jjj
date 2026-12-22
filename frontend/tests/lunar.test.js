@@ -35,7 +35,8 @@ test('仅有月球轨迹也可查对齐，跨北不经过南，最佳时刻与�
   assert.equal(window.start, start + 2 * minute)
   assert.equal(window.end, start + 8 * minute)
   assert.equal(window.ms, start + 5 * minute)
-  assert.equal(window.terrainStatus, null)
+  assert.equal(window.terrainStatus, 'unknown')
+  assert.equal(alignmentAt(spot, north, window.ms, f).moon.terrainStatus, 'unknown')
   assert.equal(alignmentAt(spot, north, window.ms, f).moon.delta, 0)
   const wrap = { moonTrack: track([359500, 10000, 500, 10000]) }
   assert.equal(directionAt('moon', start + 2.5 * minute, wrap).azimuth, 0)

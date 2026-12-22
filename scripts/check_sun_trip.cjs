@@ -40,6 +40,7 @@ async function run() {
     await page.getByLabel('机位排序').selectOption('sunrise')
     await rows.filter({hasText:'东灵山'}).waitFor()
     assert.match(await rows.innerText(),/山体遮挡.*100 分/s)
+    assert.match(await rows.locator('.score-gap').innerText(), /阵风/)
     const midpoint = check('只看中点太阳上缘可见的机位')
     const strict = check('按太阳上缘可见分钟重选')
     await midpoint.check()
@@ -52,6 +53,10 @@ async function run() {
     assert.match(await options.last().innerText(),/82 分.*东灵山/)
     await rows.click()
     await visible()
+    for (const selector of ['.detail .score-gap','.detail .window-gap']) {
+      assert.match(await el(selector).first().innerText(), /降水.*阵风/s)
+    }
+    console.log('PASS 缺测项随推荐窗口与当前整点分别标明，榜单、详情和窗口均能辨认缺报')
     await el('.terrain summary').click()
     assert.match(await el('.terrain').innerText(),/08:11 · 太阳上缘可能可见/)
     console.log('PASS 模拟天气经隔离缓存，原推荐中点被挡，重选可见分钟改为较低分并同步详情和时间轴')

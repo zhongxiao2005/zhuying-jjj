@@ -4,7 +4,7 @@ import { MapLibreMap, Marker, ScaleControl, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { ScanSearch, Camera, Crosshair, MapPinned, Minus, Plus, Map as MapIcon, Mountain } from '@lucide/vue'
-import { addNightlights, initRegionalLayers, syncRegionalLayers, regionAt, sightReason } from '../regionalLayers.js'
+import { addNightlights, initRegionalLayers, syncRegionalLayers, syncSector, regionAt, sightReason } from '../regionalLayers.js'
 import { extraPanoramas, hasPanorama } from '../preview/panoramas.js'
 import { imageryEvents, retrySatellite } from '../clippedTiles.js'
 import { skyRays } from '../directions.js'
@@ -18,7 +18,7 @@ import OrbitControl from './OrbitControl.vue'
 setWorkerUrl(workerUrl)
 const props = defineProps({
   spot: Object, spots: Array, ms: Number, layers: Object, picking: Boolean, panoramaOpen: Boolean, forecast: Object,
-  sightSpot: Object, recovery: Object, showExtras: Boolean,
+  sightSpot: Object, sector: Object, recovery: Object, showExtras: Boolean,
 })
 const emit = defineEmits(['select', 'inspect', 'pick', 'panorama', 'recreate'])
 const container = ref(null)
@@ -243,7 +243,9 @@ function syncLight() {
     if (map.getLayer(layer)) map.setPaintProperty(layer,'raster-brightness-max', light ? 0.90 + intensity * 0.1 : 1)
   }
   if (map.getLayer('relief')) {
-    map.setLayoutProperty('relief', 'visibility', light && props.layers.shadows && !regional ? 'visible' : 'none')
+    const hillshade = light && props.layers.shadows && !regional
+    map.setLayoutProperty('relief', 'visibility', hillshade ? 'visible' : 'none')
+    if (!hillshade) return
     map.setPaintProperty('relief', 'hillshade-illumination-direction', sunAlt < 0 ? 315 : Math.round(sunAz) % 360)
     map.setPaintProperty('relief', 'hillshade-exaggeration',
       ['interpolate',['linear'],['zoom'],7,0.92 + intensity * 0.08,11,0.53,14,0.36])
@@ -305,6 +307,9 @@ watch(() => [props.picking, props.showExtras, closeView.value, props.spots, ...s
   ...props.spots.flatMap(s => [s.lng, s.lat, s.name, hasPanorama(s)])], syncSpots)
 watch(() => [props.picking, props.panoramaOpen], () => { cancelInspect(); clearTimeout(pendingPoint) })
 watch(() => [props.layers.directions, props.ms, props.forecast, ...selectedPosition()], syncDirections)
+watch(() => [props.sector, ...selectedPosition()], () => {
+  if (ready.value) syncSector(map, props.spot, props.sector)
+})
 watch(() => [props.layers.borders, props.layers.sight, props.layers.zones, props.layers.nightlights,
   ...selectedPosition(), props.sightSpot?.target_peak?.lng, props.sightSpot?.target_peak?.lat,
   props.sightSpot?.target_peak?.approximate], () => {
@@ -443,6 +448,7 @@ onMounted(() => {
     map.addLayer(relief, 'zones')
     addTerrainEdge(map)
     syncRegionalLayers(map, props.layers, props.sightSpot)
+    if (props.sector) syncSector(map, props.spot, props.sector)
     for (const [name,lng,lat] of cities) {
       const el = document.createElement('span')
       el.textContent = name
@@ -542,6 +548,7 @@ onBeforeUnmount(() => {
   </div>
   <div class="map-status" role="status">
     {{ warning || [base, is3D && localTerrain && '本地概览地形', is3D && '高程 ×' + exaggeration, auxiliaryLight && '夜间辅助光', is3D && !picking && (touchOnly ? '双指旋转和俯仰' : orbiting ? '左键横拖旋转 · 竖拖俯仰 · Esc 退出' : 'Alt + 左键旋转'), busy && '加载中',
+      sector && '镜头水平视角 ' + sector.fov.toFixed(2) + '°',
       layers.zones && '红色城市亮区，橙色过渡区，蓝色暗夜区',
       layers.sight && !sightReason(sightSpot) && '目标方向 → ' + (sightSpot.target_peak.name || sightSpot.target || '地标')].filter(Boolean).join(' · ') }}
   </div>

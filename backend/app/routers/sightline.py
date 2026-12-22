@@ -1,9 +1,13 @@
 """从机位到用户手选目标。坐标只用于本次本地查询，不入库。"""
 import math
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from datetime import date as Date
+from typing import Literal
 
-from .. import profiles, spatial
+from astral import Observer
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .. import horizons, profiles, spatial, target_windows
 from ..db import cursor
 
 router = APIRouter(prefix="/api", tags=["取景分析"])
@@ -22,6 +26,28 @@ class Sightline(BaseModel):
     origin: Location
     target: Location
     target_height_m: float = Field(default=0, ge=0, le=1000, description="目标高出地面的米数")
+
+
+class TargetWindowQuery(Sightline):
+    date: Date = Field(ge=Date(1901, 1, 1), le=target_windows.LAST_DAY, description="查询起始北京日期")
+    days: Literal[30, 90] = 30
+    body: Literal["sun", "moon"] = "sun"
+    tolerance_deg: Literal[0.5, 1, 2] = 1
+    spot_id: int | None = Field(default=None, strict=True, ge=1, lt=1000, description="内置机位编号")
+
+    @field_validator("date", mode="before")
+    @classmethod
+    def calendar_day(cls, value):
+        if not isinstance(value, str) or len(value) != 10 or value[4] != "-" or value[7] != "-":
+            raise ValueError("需使用 YYYY-MM-DD 日期")
+        return value
+
+    @field_validator("tolerance_deg", "target_height_m", mode="before")
+    @classmethod
+    def numeric(cls, value):
+        if type(value) not in (int, float):
+            raise ValueError("角度与高度必须为数值")
+        return value
 
 
 @router.post("/ground", summary="按本地地形栅格估计机位坐标的地面海拔")
@@ -67,3 +93,18 @@ def sightline(params: Sightline):
         result["profile"] = None
         result["notice"] = "所选点超出本地地形数据覆盖范围，仅计算方位与距离"
     return result
+
+
+@router.post("/target-windows", summary="查找未来 30 或 90 天日月与目标顶部的接近时段")
+def future_alignment(params: TargetWindowQuery):
+    # 与手选目标的剖面接口共用边界、测地线和高程核查，不采信浏览器传入的夹角。
+    result = sightline(params)
+    profile = result["profile"]
+    if not profile or profile["target_elevation_deg"] is None:
+        raise HTTPException(422, "起点或目标缺少地面高程，无法计算目标顶部夹角")
+    spot = {"id": params.spot_id, **params.origin.model_dump()}
+    horizon = horizons.get_horizon(spot) if params.spot_id else horizons.local_horizon(spot)
+    observer = Observer(params.origin.lat, params.origin.lng)
+    prediction = target_windows.scan(observer, horizon, result["azimuth"], profile["target_elevation_deg"],
+                                     params.date, params.days, params.body, params.tolerance_deg)
+    return {**prediction, "target_status": profile["status"], "target_height_m": params.target_height_m}

@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { imageryEvents, imageryTile, retrySatellite } from '../src/clippedTiles.js'
 import { grid } from '../src/terrainGrid.js'
+import { terrainLight } from '../src/terrainLight.js'
 import { tileCoverage } from '../src/tileCoverage.js'
 
 function stubGlobal(t,name,value) {
@@ -9,6 +11,122 @@ function stubGlobal(t,name,value) {
   Object.defineProperty(globalThis,name,{configurable:true,value})
   t.after(() => old ? Object.defineProperty(globalThis,name,old) : delete globalThis[name])
 }
+
+async function localReader(t,decode) {
+  // 每项测试使用独立缓存。读取项目实际影像包，仅模拟浏览器解码和画布。
+  const { imageryTile } = await import('../src/clippedTiles.js?' + t.name)
+  t.mock.method(globalThis,'fetch',async url => {
+    assert.equal(url,'/terrain/eox-2020.bin')
+    return new Response(await readFile(new URL('../public/terrain/eox-2020.bin',import.meta.url)))
+  })
+  stubGlobal(t,'createImageBitmap',decode)
+  stubGlobal(t,'OffscreenCanvas',class {
+    draws = []
+    getContext() { return this }
+    beginPath() {}
+    moveTo() {}
+    lineTo() {}
+    closePath() {}
+    clip(rule) { this.rule = rule }
+    drawImage(image,...args) {
+      assert.equal(image.closed,false)
+      this.draws.push({image,args})
+    }
+    transferToImageBitmap() { return {draws:this.draws,rule:this.rule} }
+  })
+  return (key,controller=new AbortController()) => imageryTile({url:'jjj://local/'+key},controller)
+}
+
+function bitmap() {
+  return {width:256,height:256,closed:false,close(){ assert.equal(this.closed,false); this.closed = true }}
+}
+
+test('子图复用解码后的母图，独立裁切、传递和释放', async t => {
+  let decodes = 0
+  const read = await localReader(t,async () => { decodes++; return bitmap() })
+  const [edge,inside] = await Promise.all([read('9/418/194'),read('9/419/195')])
+  assert.equal(decodes,1)
+  assert.notEqual(edge.data,inside.data)
+  assert.equal(edge.data.rule,'evenodd')
+  assert.equal(inside.data.rule,undefined)
+  assert.deepEqual(edge.data.draws[0].args,[0,0,512,512])
+  assert.deepEqual(inside.data.draws[0].args,[-256,-256,512,512])
+  assert.equal(edge.data.draws[0].image,inside.data.draws[0].image)
+  const cached = (await read('9/420/194')).data.draws[0].image
+  const direct = (await read('8/210/97')).data
+  assert.notEqual(direct,cached)
+  direct.close()
+  assert.equal((await read('9/421/195')).data.draws[0].image,cached)
+  assert.equal(decodes,3)
+})
+
+test('共享解码期间取消第一个子图不影响其余读者', async t => {
+  const started = Promise.withResolvers(), finish = Promise.withResolvers()
+  const source = bitmap(), controller = new AbortController()
+  let decodes = 0
+  const read = await localReader(t,async () => { decodes++; started.resolve(); return finish.promise })
+  const first = read('9/420/194',controller)
+  const second = read('9/421/195')
+  await started.promise
+  controller.abort()
+  finish.resolve(source)
+  await assert.rejects(first,{name:'AbortError'})
+  assert.equal((await second).data.draws[0].image,source)
+  assert.equal(decodes,1)
+  assert.equal(source.closed,false)
+})
+
+test('损坏的母图及时释放，后续读取能够重新解码', async t => {
+  const bad = {...bitmap(),width:0}, good = bitmap()
+  let decodes = 0
+  const read = await localReader(t,async () => ++decodes === 1 ? bad : good)
+  await assert.rejects(read('9/420/194'),/尺寸异常/)
+  assert.equal(bad.closed,true)
+  assert.equal((await read('9/420/194')).data.draws[0].image,good)
+  assert.equal(decodes,2)
+})
+
+test('母图缓存限制为十二张，淘汰时跳过仍在解码和最近命中的母图', async t => {
+  const images = []
+  const started = Promise.withResolvers(), resume = Promise.withResolvers()
+  const read = await localReader(t,async () => {
+    const image = bitmap()
+    images.push(image)
+    if (images.length === 1) { started.resolve(); await resume.promise }
+    return image
+  })
+  const keys = ['417/191','417/195','417/196','417/198','417/200','418/189','418/190',
+    '418/192','418/194','418/196','418/198','418/200','420/190']
+  const pending = read('9/'+keys[0])
+  await started.promise
+  for (const key of keys.slice(1,12)) await read('9/'+key)
+  await read('9/'+keys[1])
+  await read('9/'+keys[12])
+  assert.equal(images.length,13)
+  assert.equal(images[1].closed,false)
+  assert.equal(images[2].closed,true)
+  resume.resolve()
+  assert.equal((await pending).data.draws[0].image,images[0])
+  await read('9/'+keys[2])
+  assert.equal(images.length,14)
+  assert.equal(images.filter(image => !image.closed).length,12)
+})
+
+test('关闭坡面光照后更新时刻和夸张倍率不再使地形缓存失效，重启应用当前光向', () => {
+  const light = terrainLight()
+  light.update(false,120,20,1)
+  assert.equal(light.terrainTileRevision,0)
+  light.update(true,120,20,1)
+  light.update(false,120,20,1)
+  assert.equal(light.terrainTileRevision,2)
+  for (let i=0; i<288; i++) light.update(false,i,45-i/2,i%8+1)
+  assert.equal(light.terrainTileRevision,2)
+  light.update(true,230,35,3)
+  light.update(true,230,35,3)
+  assert.equal(light.terrainTileRevision,3)
+  light.update(true,231,35,3)
+  assert.equal(light.terrainTileRevision,4)
+})
 
 test('影像和地形按同一省界跳过区外块，跨界块仍保留裁剪几何', async t => {
   const { terrainTile } = await import('../src/terrainGrid.js')

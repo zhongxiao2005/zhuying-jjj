@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { angularSeparation, exactDirectionAt, hasExactTrack, targetWindows } from '../alignment.js'
+import { angularSeparation, exactDirectionAt, hasExactTrack, targetWindows, terrainLabel } from '../alignment.js'
 import { clock, dateLabel } from '../time.js'
 
 const props = defineProps({
@@ -27,10 +27,6 @@ const obstruction = computed(() => {
     return '目标通视待核对，请结合下方地形剖面判断。'
   return '采样未发现明显地形遮挡。'
 })
-function terrainText(item) {
-  if (item.body === 'moon') return '月亮遮挡未估算'
-  return ({visible:'太阳上缘可见', blocked:'地形遮日', below_horizon:'地平线下'})[item.terrainStatus] || '遮日待核对'
-}
 </script>
 
 <template>
@@ -51,10 +47,10 @@ function terrainText(item) {
         <p v-if="!windows.length">在轨迹覆盖的整分钟内，地平线上方没有符合该夹角的时刻。</p>
         <button v-for="item in windows" :key="item.body + item.start" @click="$emit('seek', item.ms)">
           <span>{{ objects[item.body] }} · {{ dateLabel(item.start) }} {{ clock(item.start) }}<template v-if="item.end !== item.start">–{{ dateLabel(item.start) === dateLabel(item.end) ? '' : dateLabel(item.end) + ' ' }}{{ clock(item.end) }}</template></span>
-          <span>{{ terrainText(item) }}</span>
+          <span>{{ terrainLabel(item) }}</span>
           <strong>跳至 {{ clock(item.ms) }} · 最小夹角 {{ item.separation.toFixed(2) }}° ›</strong>
         </button>
-        <p>按日月中心与目标顶部的空间夹角筛选。目标仰角使用地形估高，月亮按五分钟轨迹插值。实际画面还受定位误差、折射、天气和前景遮挡影响。</p>
+        <p>按日月中心与目标顶部的空间夹角筛选。山脊遮挡按太阳上缘、月心分别估算。月心按五分钟轨迹插值，未计折射和月面半径。实际画面还受定位误差、天气和前景遮挡影响。</p>
       </template>
     </details>
   </template>

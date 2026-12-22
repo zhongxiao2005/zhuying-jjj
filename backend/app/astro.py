@@ -6,19 +6,22 @@ from math import cos, floor, tau
 from astral import Observer, moon, sun
 
 from .horizons import get_horizon, visibility_at
-from .lunar import lunar_direction
+from .lunar import build_lunar, lunar_direction
 from .planning_time import BEIJING
 
 HOUR = timedelta(hours=1)
 MINUTE = timedelta(minutes=1)
 PHASE_NAMES = ("新月", "娥眉月", "上弦月", "盈凸月", "满月", "亏凸月", "下弦月", "残月")
 SCORE_VERSION = "v6.0"
+_OPTIONAL_INPUTS = ("precipitation", "precipitation_probability", "wind_gusts")
 SCORE_EXPLANATION = (
     "评分是拍摄条件参考。基础分扣除降水和阵风影响，星空另扣可见月光影响，再乘光照系数并四舍五入。"
     "日景系数在太阳高度 −12° 至 −6° 间由 0% 升至 100%，星空系数在 −18° 至 −6° 间由 100% 降至 0%。"
     "月心经站心视差修正后高于地平线时按月面照明最多扣 10 分。小时降水量每毫米扣 12 分，降水概率每个百分点扣 0.12 分，"
-    "两者取较高值，最多扣 30 分。阵风超过 30 km/h 的部分每 2 km/h 扣 1 分，最多扣 20 分。缺测项不扣分。"
+    "两者取较高值，最多扣 30 分。阵风超过 30 km/h 的部分每 2 km/h 扣 1 分，最多扣 20 分。"
+    "缺测项不参与扣分，实际条件可能更差。时段标记汇总覆盖小时的缺项。"
     "逐小时分按整点计算，推荐分按每小时与实际拍摄时段交集的中点计算。"
+    "连续无月窗口要求每分钟太阳高度不超过 −18°、月心低于地平线，按覆盖分钟加权平均各小时无月星空分。"
 )
 
 
@@ -65,17 +68,22 @@ def _adjusted_scores(weather: dict, bortle: int, solar: float, lunar: float,
     day_light = _percent((solar + 12) * 100 / 6)
     night_dark = _percent((-6 - solar) * 100 / 12)
 
-    amount = weather.get("precipitation") or 0
-    probability = weather.get("precipitation_probability") or 0
-    gusts = weather.get("wind_gusts") or 0
-    rain = min(30, _percent(max(amount * 12, probability * 0.12)))
-    gust = min(20, _percent((gusts - 30) / 2))
+    # 零是有效预报。任一降水指标缺测时仍使用另一个，不补造气象读数。
+    penalties = []
+    if (amount := weather.get("precipitation")) is not None:
+        penalties.append(amount * 12)
+    if (probability := weather.get("precipitation_probability")) is not None:
+        penalties.append(probability * 0.12)
+    rain = _percent(min(30, max(penalties))) if penalties else 0
+    gusts = weather.get("wind_gusts")
+    gust = min(20, _percent((gusts - 30) / 2)) if gusts is not None else 0
     day = _percent((base_day - rain - gust) * day_light / 100)
     night = _percent((base_night - moon_penalty - rain - gust) * night_dark / 100)
     factors = {
         "base_day": base_day, "base_night": base_night,
         "day_light_pct": day_light, "night_dark_pct": night_dark,
         "moon_penalty": moon_penalty, "precipitation_penalty": rain, "gust_penalty": gust,
+        "missing_inputs": [key for key in _OPTIONAL_INPUTS if weather.get(key) is None],
     }
     return day, night, factors
 
@@ -187,6 +195,11 @@ def _window_end(anchor):
     return min(anchor + 48 * HOUR, datetime(2100, 1, 1, tzinfo=BEIJING))
 
 
+def _window_inputs(rows):
+    """同分时段可合并跨小时，汇总整个时段的缺项，避免只看中点漏报。"""
+    return [key for key in _OPTIONAL_INPUTS if any(row.get(key) is None for row in rows)]
+
+
 def _best_windows(hours: list, periods: dict, anchor: datetime | None, observer: Observer,
                   bortle: int) -> tuple[dict | None, dict]:
     """逐题材裁切、评分。同分相邻时段合并，再优先取持续较久、较早的。"""
@@ -232,8 +245,10 @@ def _best_windows(hours: list, periods: dict, anchor: datetime | None, observer:
         # 左边界须向内取整。16:22:00.117 若截成 16:22:00，滑轨会多选一分钟。
         if left.microsecond:
             left = left.replace(microsecond=0) + timedelta(seconds=1)
+        right = right.replace(microsecond=0)
+        covered = [row for instant, row in hours if instant < right and instant + HOUR > left]
         return {"start": left.isoformat(timespec="seconds"), "end": right.isoformat(timespec="seconds"),
-                "score": score}
+                "score": score, "missing_inputs": _window_inputs(covered)}
 
     default = best["星空"] if "星空" in best else min(filter(None, best.values()), key=order, default=None)
     return serialize(default), {theme: serialize(slot) for theme, slot in best.items()}
@@ -299,7 +314,64 @@ def _trip_details(slot, observer, profile, *, night=False, visible=False):
     )
 
 
-def _trip_windows(hours, anchor, observer, bortle, profile):
+def _moonless_windows(hours, anchor, observer, bortle, period, dark_windows=None):
+    """只比较当晚、天气连续覆盖的固定时长。天文事件含末分钟，推荐窗口不含右端。"""
+    # 二分求出的暮光边界有亚秒误差，向外扩一分钟后由月球模块逐分钟判定。
+    first = max(_first_minute(anchor), _first_minute(period[0]) - MINUTE)
+    last = min(_window_end(anchor) - MINUTE, _first_minute(period[1]))
+    best = {30: None, 60: None, 90: None}
+    if dark_windows is None and first <= last:
+        dark_windows = build_lunar(observer, first, last)["dark_windows"]
+    # 无月黑夜的光照系数恒为 100%，月光扣分为 0，不能复用月亮尚未落下的整点评分。
+    weather = {t: (row, _adjusted_scores(row, bortle, -18, 0, 0)[1])
+               for t, row in hours if t <= last and t + HOUR > first}
+    for window in dark_windows or []:
+        left = max(first, datetime.fromisoformat(window["start"]))
+        right = min(last, datetime.fromisoformat(window["end"])) + MINUTE
+        for minutes in best:
+            duration = minutes * MINUTE
+            if right - left < duration:
+                continue
+            # 小时预报为分段常量，滑动总分仅在起止端越过整点时改变斜率。
+            # 枚举区间两端和这些拐点即可覆盖最优值，不用逐分钟重算每段。
+            starts = {left, right - duration}
+            for hour in weather:
+                starts.update((hour, hour - duration, hour + HOUR - duration))
+            for start in starts:
+                end = start + duration
+                if start < left or end > right:
+                    continue
+                instant, total, rows = start, 0, []
+                while instant < end:
+                    hour = instant.replace(minute=0)
+                    if hour not in weather:
+                        break
+                    row, score = weather[hour]
+                    stop = min(hour + HOUR, end)
+                    total += score * ((stop - instant) // MINUTE)
+                    rows.append(row)
+                    instant = stop
+                if instant < end:
+                    continue
+                missing = _window_inputs(rows)
+                order = (-total, len(missing), start)
+                if best[minutes] is None or order < best[minutes][0]:
+                    best[minutes] = order, {
+                        "start": start.isoformat(), "end": end.isoformat(),
+                        "moonless_minutes": minutes, "score": _percent(total / minutes),
+                        "missing_inputs": missing, "max_cloud_cover": max(r["cloud_cover"] for r in rows),
+                        "max_wind_speed": max(r["wind_speed"] for r in rows),
+                    }
+    result = {}
+    for minutes, candidate in best.items():
+        slot = candidate[1] if candidate else None
+        if slot:
+            _trip_details(slot, observer, None, night=True)
+        result[str(minutes)] = slot
+    return result
+
+
+def _trip_windows(hours, anchor, observer, bortle, profile, dark_windows=None):
     """按时间轴起点的北京日期固定本次出行，不将错过的日落替换为次日日落。"""
     noon = anchor.astimezone(BEIJING).replace(hour=12, minute=0, second=0, microsecond=0)
     tomorrow = noon + timedelta(days=1)
@@ -319,7 +391,10 @@ def _trip_windows(hours, anchor, observer, bortle, profile):
         if not slot:
             continue
         _trip_details(slot, observer, profile, night=theme == "星空")
-        if theme != "星空":
+        if theme == "星空":
+            slot["moonless_windows"] = _moonless_windows(
+                hours, anchor, observer, bortle, periods[theme][0], dark_windows)
+        else:
             candidate = visible.get(theme)
             if candidate:
                 _trip_details(candidate, observer, profile, visible=True)
@@ -347,7 +422,7 @@ def _hour_scores(observer, utc, weather, bortle, illumination):
 
 
 def ranking_summary(spot: dict, hourly: list[dict], anchor: datetime) -> dict:
-    """每个公开机位只扫一次 49 个整点，不生成整份详情、题材建议或分钟轨迹。"""
+    """每个公开机位只扫一次 49 个整点，另算当晚无月段，不生成整份详情。"""
     profile = get_horizon(spot)
     observer = _observer(spot, profile)
     bortle = spot["bortle_level"]
@@ -362,12 +437,13 @@ def ranking_summary(spot: dict, hourly: list[dict], anchor: datetime) -> dict:
     return {
         "day": [row["score_day"] for _, row in hours],
         "night": [row["score_night"] for _, row in hours],
+        "missing_inputs": [row["score_factors"]["missing_inputs"] for _, row in hours],
         "windows": _trip_windows(hours, anchor, observer, bortle, profile),
     }
 
 
 def build_window(spot: dict, hourly: list[dict], anchor: datetime | None = None, *,
-                 profile: dict | None = None, include_trip: bool = False) -> dict:
+                 profile: dict | None = None, include_trip: bool = False, dark_windows: list | None = None) -> dict:
     """为已按时间排序的小时预报附加天文信息。顶层评分对应首小时，推荐仅看前 48 小时。"""
     if not hourly:
         raise ValueError("至少需要一条小时预报")
@@ -417,7 +493,7 @@ def build_window(spot: dict, hourly: list[dict], anchor: datetime | None = None,
         "score_explanation": SCORE_EXPLANATION,
         "best_window": best,
         "best_windows": by_theme,
-        "trip_windows": _trip_windows(hours, anchor or first, observer, bortle, profile)
+        "trip_windows": _trip_windows(hours, anchor or first, observer, bortle, profile, dark_windows)
                         if include_trip else {"sunset": None, "sunrise": None, "night": None},
         "hourly": [row for _, row in hours],
     }

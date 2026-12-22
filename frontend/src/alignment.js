@@ -1,4 +1,4 @@
-import { terrainAt } from './horizon.js'
+import { moonTerrainAt, terrainAt, validTrack } from './horizon.js'
 import { timelineEnd } from './planLink.js'
 import { directionAt } from './solar.js'
 import { minute } from './time.js'
@@ -44,12 +44,12 @@ export function angularSeparation(az, alt, bearing, targetElevation) {
   return 2 * Math.atan2(Math.sqrt(h), Math.sqrt(complement)) / rad
 }
 
-function validTrack(track, step) {
-  if (track?.fields != null && (track.fields[0] !== 'azimuth' || track.fields[1] !== 'elevation' ||
-      track.fields.length !== 2)) return null
-  return track?.step_seconds === step && typeof track.start === 'string' && Date.parse(track.start) % minute === 0 &&
-    Number.isFinite(track.scale) && track.scale > 0 && Array.isArray(track.points) &&
-    track.points.length >= 2 && track.points.length % 2 === 0 ? track : null
+export function terrainLabel(item) {
+  if (item.body === 'moon') {
+    return ({visible:'山脊未遮月心', blocked:'山脊遮月心', below_horizon:'月心在地平线下',
+      on_horizon:'月心恰在地平线'})[item.terrainStatus] || '遮月待核对'
+  }
+  return ({visible:'太阳上缘可见', blocked:'地形遮日', below_horizon:'地平线下'})[item.terrainStatus] || '遮日待核对'
 }
 
 // 只传递原始轨迹和地形，覆盖范围外不能让 directionAt 回退到逐小时插值。
@@ -88,7 +88,7 @@ function relative(body, bearing, ms, forecast, onlyAligned = false, cone) {
   const aligned = aboveHorizon && (separation ?? error) <= (cone?.tolerance ?? tolerance) + epsilon
   if (onlyAligned && !aligned) return null
   const side = error < epsilon ? '同向' : error > 90 + epsilon ? '背向' : delta < 0 ? '左侧' : '右侧'
-  const terrainStatus = body === 'sun' ? terrainAt(ms, forecast)?.status ?? 'unknown' : null
+  const terrainStatus = (body === 'sun' ? terrainAt(ms, forecast) : moonTerrainAt(ms, forecast))?.status ?? 'unknown'
   const point = { body, ms, azimuth, elevation, delta, side, aboveHorizon, aligned, terrainStatus }
   if (cone) point.separation = separation
   return point
@@ -105,7 +105,7 @@ export function alignmentAt(spot, target, ms, forecast, bearing) {
   }
 }
 
-// 首末时刻均为可选择的整分钟。太阳遮挡状态改变就分段，保留相邻的未遮挡机会。
+// 首末时刻均为可选择的整分钟。日月遮挡状态改变就分段，保留相邻的未遮挡机会。
 function scanWindows(spot, target, start, forecast, bearing, cone) {
   bearing = targetBearing(spot, target, bearing)
   if (bearing == null || !Number.isSafeInteger(start) || !forecast) return []

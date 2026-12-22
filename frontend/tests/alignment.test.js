@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { alignmentAt, alignmentWindows, angularSeparation, bearingTo, exactDirectionAt, hasExactTrack, targetWindows } from '../src/alignment.js'
+import { alignmentAt, alignmentWindows, angularSeparation, bearingTo, exactDirectionAt, hasExactTrack, targetWindows, terrainLabel } from '../src/alignment.js'
 import { hour, minute } from '../src/time.js'
 
 const spot = { lng: 116, lat: 40 }
@@ -63,7 +63,7 @@ test('跨正北按左负右正计算，背后和同向有独立提示', () => {
   assert.equal(middle.sun.side, '同向')
   assert.equal(middle.moon.side, '同向')
   assert.equal(middle.sun.terrainStatus, 'unknown')
-  assert.equal(middle.moon.terrainStatus, null)
+  assert.equal(middle.moon.terrainStatus, 'unknown')
   const reverse = alignmentAt(spot, south, start + 30 * minute, f)
   assert.equal(reverse.sun.side, '背向')
   assert.equal(reverse.moon.aligned, false)
@@ -96,7 +96,7 @@ test('优先按分钟轨迹，±2° 边界计入，地形遮日与未遮日各�
   }
 })
 
-test('太阳中心落到地平线及以下不提供窗口，月球跨北走短弧且不推断地形遮挡', () => {
+test('太阳中心落到地平线及以下不提供窗口，月球逐小时方位跨北走短弧且不推断地形遮挡', () => {
   const f = { terrain, hours: hourly([[359, 0, 356, 5], [1, -12, 4, 7]]) }
   const current = alignmentAt(spot, north, start, f)
   assert.equal(current.sun.aboveHorizon, false)
@@ -105,7 +105,8 @@ test('太阳中心落到地平线及以下不提供窗口，月球跨北走短�
   assert.equal(windows.length, 1)
   const [moon] = windows
   assert.equal(moon.body, 'moon')
-  assert.equal(moon.terrainStatus, null)
+  assert.equal(moon.terrainStatus, 'unknown')
+  assert.equal(terrainLabel(moon), '遮月待核对')
   assert.equal(moon.elevation, 6)
   assert.equal(moon.ms, start + 30 * minute)
   assert.equal(moon.start, start + 15 * minute)
@@ -205,16 +206,43 @@ test('山脊遮挡、轨迹缺测分别断开窗口，保留最早并列值且�
   assert.deepEqual(targetWindows(spot, north, start, {hours:f.hours}, 0, 10), [])
 })
 
-test('只有月球轨迹可用时跨北弦插值，不推断月亮的地形遮挡', () => {
+test('只有月球轨迹可用时跨北弦插值，月心低于山脊标记遮挡', () => {
   const f = { terrain, moonTrack: {...solar([[358, 8], [3, 8]]), step_seconds:300} }
   assert.equal(hasExactTrack(f, 'moon', start + 2 * minute), true)
   assert.equal(hasExactTrack(f, 'moon', start + 6 * minute), false)
   const [moon] = targetWindows(spot, north, start, f, 0, 8)
   assert.equal(moon.body, 'moon')
   assert.equal(moon.ms, start + 2 * minute)
-  assert.equal(moon.terrainStatus, null)
+  assert.equal(moon.terrainStatus, 'blocked')
+  assert.equal(terrainLabel(moon), '山脊遮月心')
   assert.ok(moon.separation < 0.01)
   assert.deepEqual(exactDirectionAt('moon', moon.ms, f), {azimuth:moon.azimuth, elevation:moon.elevation})
+})
+
+test('太阳与月亮的遮挡依据不同，方位和顶部对齐候选都按月心穿越山脊分段', () => {
+  const f = {terrain, moonTrack:{...solar([[0, 9], [0, 11]]), step_seconds:300},
+    sunTrack:solar([[0, 9.8]])}
+  const current = alignmentAt(spot, north, start + 2 * minute, f)
+  assert.equal(current.moon.terrainStatus, 'blocked')
+  assert.equal(alignmentAt(spot, north, start, f).sun.terrainStatus, 'visible')
+  for (const windows of [alignmentWindows(spot,north,start,f), targetWindows(spot,north,start,f,0,10)]) {
+    assert.deepEqual(windows.filter(w => w.body === 'moon').map(w => [
+      w.terrainStatus, (w.start-start)/minute, (w.end-start)/minute,
+    ]), [['blocked',0,2], ['visible',3,5]])
+  }
+})
+
+test('缺测山脊不能保留相邻时段的遮挡结论，低于地平线不作为月心对齐机会', () => {
+  const angles = terrain.angles.slice()
+  angles[0] = null
+  const f = {terrain:{...terrain, angles}, moonTrack:{...solar([[359.5,8], [0.5,8]]), step_seconds:300}}
+  assert.deepEqual(targetWindows(spot,north,start,f,0,8).map(w => [
+    w.terrainStatus, (w.start-start)/minute, (w.end-start)/minute,
+  ]), [['blocked',0,0], ['unknown',1,4], ['blocked',5,5]])
+  f.moonTrack = {...solar([[0,-1], [0,0]]), step_seconds:300}
+  assert.equal(alignmentAt(spot,north,start,f).moon.terrainStatus, 'below_horizon')
+  assert.deepEqual(alignmentWindows(spot,north,start,f), [])
+  assert.deepEqual(targetWindows(spot,north,start,f,0,0), [])
 })
 
 test('几何接近只扫描时间轴与原始轨迹的交集，首分钟向上、48 小时末端可选', () => {

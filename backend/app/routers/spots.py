@@ -127,12 +127,13 @@ def _window(spot, anchor, result):
     temporary = not public and spot["id"] <= 0
     if temporary and station["basis"] == "dem":
         spot = {**spot, "elevation": station["elevation_m"] + profiles.EYE}
+    lunar = _public_lunar if public else _lunar_plan
+    plan = lunar(spot["lat"], spot["lng"], anchor.replace(minute=0))
     window = build_window(spot, hours, anchor=anchor, profile=profile,
-                          include_trip=source in ("cache", "open-meteo"))
+                          include_trip=source in ("cache", "open-meteo"), dark_windows=plan["dark_windows"])
     if temporary and station["basis"] == "dem":
         window["observer_basis"] = "terrain"
-    lunar = _public_lunar if public else _lunar_plan
-    window.update(lunar(spot["lat"], spot["lng"], anchor.replace(minute=0)))
+    window.update(plan)
     if profile:
         if not temporary and not public:
             profile.update(nominal_elevation=spot["elevation"],
@@ -184,6 +185,7 @@ def compare(ids: str = Query(max_length=50, description="例如 1,2,3"), at: dat
 
     access 标明抵达难度、依据及分值。站位存疑或难度未知时，access.score 与 metrics[4]
     均为 null。分值仅反映难度，不能据此认定当日开放。
+    missing_inputs 列出本小时未参与评分的降水和阵风字段，空列表表示这三项齐全。
     """
     parts = [i.strip() for i in ids.split(",")]
     if (len(parts) not in (2, 3) or not all(i.isdecimal() and 0 < int(i) <= 2147483647 for i in parts)
@@ -213,6 +215,7 @@ def compare(ids: str = Query(max_length=50, description="例如 1,2,3"), at: dat
         return {"id": spot["id"], "name": spot["name"], "source": source, "station": station,
                 "is_fallback": source in ("stale", "sample"), "fetched_at": meta["fetched_at"],
                 "access": access, "metrics": [round(n, 1) for n in metrics] + [access["score"]],
+                "missing_inputs": row["score_factors"]["missing_inputs"],
                 "score_day": row["score_day"], "score_night": row["score_night"]}
 
     # 不把最多三个外部气象请求串行累加。map 按用户选择的顺序返回。
@@ -231,6 +234,9 @@ def ranking(at: datetime | None = None):
     日出、日落的 terrain_status 为原推荐窗口中点状态。visible_window 在整段黄金时段中
     逐分钟筛选地形未挡住太阳上缘的连续片段，重新评分择优。缺测或无可用片段时为 null。
     时段为左闭右开，visible_minutes 计入可选的整分钟数。地形判断不含云、楼宇与树木。
+    missing_inputs 与整点评分按相同索引排列。窗口中的 missing_inputs 汇总覆盖小时的缺项。
+    night.moonless_windows 按 30、60、90 分钟分别给出当晚连续无月黑夜的最高加权分时段。
+    无满足时长的窗口时对应项为 null。max_cloud_cover 为百分比，max_wind_speed 单位 km/h。
     """
     anchor = _beijing(at)
     start = anchor.replace(minute=0)
@@ -264,7 +270,11 @@ def nearby(spot_id: SpotId, radius_km: float = Query(80, gt=0, le=1500)):
 
 @router.get("/{spot_id}/astro-window", summary="48 小时拍摄窗口、日月方位、分层云量与评分")
 def astro_window(spot_id: SpotId, date: Date | None = None, at: datetime | None = None):
-    """默认取当前北京时间。date 指定当天零时，at 指定时间轴起点，二者选一。"""
+    """默认取当前北京时间。date 指定当天零时，at 指定时间轴起点，二者选一。
+
+    dark_windows 只判断天文条件、包含末分钟。有效预报下，trip_windows.night.moonless_windows
+    进一步按连续时长和逐小时天气择优，推荐窗口左闭右开，与排名接口相同。
+    """
     if date and at:
         raise HTTPException(422, "date 和 at 只需传一个")
     if date:

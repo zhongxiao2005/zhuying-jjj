@@ -7,6 +7,7 @@ import { RadarComponent } from 'echarts/components'
 import { SVGRenderer } from 'echarts/renderers'
 import { request } from '../api.js'
 import { isFresh, sourceLabel, weatherAt } from '../forecast.js'
+import { gapLabel } from '../scoreInputs.js'
 import { radarElevation, stationOf } from '../station.js'
 import { accessFor, siteReview } from '../preview/fieldNotes.js'
 import { beijing, hour } from '../time.js'
@@ -101,7 +102,9 @@ const columns = computed(() => props.selected.map((spot, index) => {
     : [(10 - spot.bortle) / 9 * 100, 100 - weather.cloud, null, score]
   values[2] = radarElevation(station)
   values[4] = info.access.score
-  return { ...info, weather, values, mismatch: !!result && !matches }
+  const gap = gapLabel(matches && Array.isArray(result.missing_inputs)
+    ? [...weather.missingInputs, ...result.missing_inputs] : weather.missingInputs)
+  return { ...info, weather, values, gap, mismatch: !!result && !matches }
 }))
 const includeAccess = computed(() => columns.value.every(c => c.access.score != null))
 const sources = computed(() => new Set(columns.value.map(c => sourceType(c.weather.source))))
@@ -203,6 +206,12 @@ watch(radar, (element, _, onCleanup) => {
         <tbody>
           <tr><th scope="row">日景分</th><td v-for="c in columns" :key="c.spot.id">{{ c.weather.day == null ? '—' : c.weather.day + ' 分' }}</td></tr>
           <tr><th scope="row">星空分</th><td v-for="c in columns" :key="c.spot.id">{{ c.weather.night == null ? '—' : c.weather.night + ' 分' }}</td></tr>
+          <tr v-if="columns.some(c => c.gap)" class="score-gap"><th scope="row">缺测未计</th>
+            <td v-for="c in columns" :key="c.spot.id">
+              <span v-if="c.gap" class="check">{{ c.gap }}</span>
+              <template v-else>{{ c.values ? '无缺项' : '—' }}</template>
+            </td>
+          </tr>
           <tr><th scope="row">暗夜等级</th><td v-for="c in columns" :key="c.spot.id">B{{ c.spot.bortle }} · {{ c.spot.is_custom ? '自填' : '示意' }}</td></tr>
           <tr v-if="columns.some(c => c.spot.nightlight)">
             <th scope="row">卫星夜光<br><small>nW cm⁻² sr⁻¹</small></th>

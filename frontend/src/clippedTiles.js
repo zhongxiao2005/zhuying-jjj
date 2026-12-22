@@ -35,11 +35,11 @@ function clip(ctx,tile) {
   ctx.clip('evenodd')
 }
 async function decode(blob,signal) {
-  signal.throwIfAborted()
+  signal?.throwIfAborted()
   const image = await createImageBitmap(blob)
-  if (signal.aborted || image.width !== 256 || image.height !== 256) {
+  if (signal?.aborted || image.width !== 256 || image.height !== 256) {
     image.close()
-    signal.throwIfAborted()
+    signal?.throwIfAborted()
     throw Error('卫星图块尺寸异常')
   }
   return image
@@ -49,13 +49,45 @@ async function draw(ctx,blob,signal,...args) {
   try { ctx.drawImage(image,...args) } finally { image.close() }
 }
 
+// 同一 z8 母图最多可供 256 张 z12 子图裁取。只复用画布采样源，交给地图的位图仍独立。
+const parents = new Map()
+const parentLimit = 12 // 256 × 256 × 4 × 12 ≈ 3 MiB，正在解码或绘制的图用完再淘汰。
+async function drawParent(ctx,get,x,y,signal,...args) {
+  signal.throwIfAborted()
+  const key = x + '/' + y
+  let entry = parents.get(key)
+  if (!entry) {
+    const blob = get(8,x,y)
+    if (!blob) return
+    // 子图取消只影响自己，不能中止其他子图共用的解码。
+    entry = { pending:decode(blob), readers:0 }
+  } else parents.delete(key)
+  parents.set(key,entry)
+  entry.readers++
+  try {
+    entry.image ??= await entry.pending
+    signal.throwIfAborted()
+    ctx.drawImage(entry.image,...args)
+  } finally {
+    entry.readers--
+    if (!entry.readers && !entry.image) parents.delete(key)
+    if (parents.size > parentLimit) {
+      for (const [oldest,item] of parents) {
+        if (item.readers) continue
+        item.image.close()
+        parents.delete(oldest)
+        break
+      }
+    }
+  }
+}
+
 async function paintLocal(ctx,get,z,x,y,signal) {
   const scale = 2**(8-z)
   // 远景拼成低级瓦片，近景无本地细图时精确裁取母瓦片，避免空白或坐标错位。
   for (let i=Math.max(208,Math.floor(x*scale)); i<Math.min(214,(x+1)*scale); i++) {
     for (let j=Math.max(94,Math.floor(y*scale)); j<Math.min(101,(y+1)*scale); j++) {
-      const blob = get(8,i,j)
-      if (blob) await draw(ctx,blob,signal,(i/scale-x)*256,(j/scale-y)*256,256/scale,256/scale)
+      await drawParent(ctx,get,i,j,signal,(i/scale-x)*256,(j/scale-y)*256,256/scale,256/scale)
     }
   }
 }
@@ -130,6 +162,7 @@ export async function imageryTile({ url }, { signal }) {
   const ctx = canvas.getContext('2d')
   if (!tile.full) clip(ctx,tile)
   await paintLocal(ctx,get,z,x,y,signal)
+  signal.throwIfAborted()
   return {data:canvas.transferToImageBitmap()}
 }
 addProtocol('jjj', imageryTile)

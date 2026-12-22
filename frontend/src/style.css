@@ -39,11 +39,15 @@ h1 { font-size:23px; letter-spacing:2px }
 .brand span { font-size:12px; margin-left:6px; padding:3px 8px; border-radius:6px; background:#07141ca8 }
 .actions { right:var(--gap); top:var(--gap); gap:10px }
 .actions .pano-gallery { gap:4px; color:var(--gold) }
-@media (max-width:1020px) {
+@media (max-width:1100px) {
   .pano-gallery span, .pano-gallery svg { display:none }
 }
-@media (max-width:405px) {
-  .actions .btn { padding-inline:6px }
+@media (max-width:1200px) {
+  .actions .library-toggle svg { display:none }
+  .actions .btn { padding-inline:7px }
+}
+@media (max-width:450px) {
+  .actions .btn { padding-inline:4px }
   .actions svg { display:none }
 }
 .actions [aria-pressed=true] { color:var(--gold) }
@@ -131,6 +135,10 @@ h1 { font-size:23px; letter-spacing:2px }
   .reopen svg { vertical-align:middle; margin-right:4px }
   .detail { top:calc(var(--top) + 50px); max-height:calc(100dvh - var(--top) - var(--bottom) - 100px) }
   .ui:has(.filter-body) :is(.detail,.reopen) { visibility:hidden }
+}
+@media (max-width:340px) {
+  .brand svg { display:none }
+  .filters:not(:has(.filter-body)) { width:162px }
 }
 @media (max-width:360px) {
   .actions svg,.shortcuts svg { display:none }
