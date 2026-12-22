@@ -1,0 +1,477 @@
+[
+  {
+    "spot_id": 9,
+    "lng": 114.83,
+    "lat": 39.98,
+    "reviewed_on": "2026-12-22",
+    "photos": [
+      {
+        "id": "09_P02",
+        "src": "/photos/09_P02.jpg",
+        "title": "小五台山晚霞与剪影",
+        "author": "Sun Jiao (Interaccoonale)",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "url": "https://commons.wikimedia.org/wiki/File:Sunset_glow_in_Xiaowutai_Mountain.jpg",
+        "relation": "周边参考",
+        "scope": "小五台山晚霞与剪影",
+        "date": "2019-09-13",
+        "scene": "晚霞映亮云层下缘，近处灌木呈剪影",
+        "settings": "原页 EXIF · 佳能 EOS M100 50 mm，f/2.2 1/20 秒，ISO 200"
+      },
+      {
+        "id": "09_P03",
+        "src": "/photos/09_P03.jpg",
+        "title": "小五台山暮色与灯火",
+        "author": "Sun Jiao (Interaccoonale)",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "url": "https://commons.wikimedia.org/wiki/File:Sunset_glow_in_Xiaowutai_Mountain_2.jpg",
+        "relation": "周边参考",
+        "scope": "小五台山暮色与灯火",
+        "date": "2019-09-13",
+        "scene": "晚霞、树影与远处灯火，云层较厚",
+        "settings": "原页 EXIF · 佳能 EOS M100 50 mm，f/2.2 1/20 秒，ISO 200"
+      }
+    ],
+    "guide": {
+      "themes": "秋色山脊、雪后层峦",
+      "seasons": "秋季林色深浅分明。初雪后可用亮雪勾出背阴的山脊。",
+      "light": "优先选能见度好的午后侧光。晚霞可单独拍，勿假定落日与东台重合。",
+      "composition": "只在保护区外允许停留的开阔处远眺。先辨东台轮廓，再让近坡斜入画面下角，给山尖留出天空。",
+      "lens": "全画幅横构图。先用 70 mm 找层次，再用 135–200 mm 隔离峰脊。",
+      "exposure": "从 f/8、ISO 100 试拍。看雪面高光警告，亮部溢出就减曝光。风动时优先提高快门。",
+      "difficulty": "未知",
+      "access": "保护区管理中心 2026-07-02 通告要求全年全域封山，禁止私自进入。尚未确认保护区外的取景位置和通行条件。",
+      "precautions": "云盖峰顶时改拍近坡色带。遇大风、结冰或低能见度撤离，不按历史照片进保护区。",
+      "source": "https://www.sohu.com/a/1047765553_121123749",
+      "checked": "2026-12-22",
+      "note": "待核实区外站位、东台前方遮挡及夜间许可。未把晚霞宽幅照当成全景。",
+      "source_label": "保护区管理中心禁入通告（转载）",
+      "additional_sources": [
+        {
+          "label": "辉川管理区汛期露营通告",
+          "url": "https://finance.sina.com.cn/wm/2026-06-17/doc-inictnut2757213.shtml"
+        }
+      ]
+    },
+    "online_panorama": {
+      "title": "小五台山金河景区入口全景",
+      "url": "https://www.720yun.com/vr/078j55saeu2",
+      "author": "交通新观察",
+      "relation": "周边参考",
+      "checked": "2026-12-22",
+      "note": "画面为金河景区入口，不能据此定位东台峰顶。"
+    },
+    "site_review": {
+      "status": "待核实",
+      "station_note": "原点未能对应到实际观景台。原参考照拍的是西台，距示例点约 13.8 公里。",
+      "target_note": "东台是候选峰。2882 米为峰顶海拔，不能当作摄影师的站位高度。",
+      "access_note": "保护区有全年禁入通告。请勿按此示例点进山，区外取景处尚未确认。",
+      "checked": "2026-12-22",
+      "sources": [
+        {
+          "label": "西台参考照",
+          "url": "https://commons.wikimedia.org/wiki/File:Autumn_landscape_in_Xitai_Mountain_of_Xiaowutai_Mountain.jpg"
+        },
+        {
+          "label": "河北省文旅厅",
+          "url": "https://whly.hebei.gov.cn/c/2018-07-16/556516.html"
+        },
+        {
+          "label": "OpenStreetMap 东台",
+          "url": "https://www.openstreetmap.org/node/940021572"
+        }
+      ],
+      "terrain": {
+        "distance_m": 18694.469,
+        "azimuth_deg": 103.2199,
+        "min_clearance_m": -174.278,
+        "obstruction_distance_m": 15795.327,
+        "candidate_name": "小五台山东台"
+      }
+    }
+  },
+  {
+    "spot_id": 1,
+    "lng": 115.5,
+    "lat": 39.98,
+    "reviewed_on": "2026-12-22",
+    "photos": [
+      {
+        "id": "01_P02",
+        "src": "/photos/01_P02.jpg",
+        "title": "东灵山草甸步道",
+        "author": "rheins",
+        "license": "CC BY 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+        "url": "https://commons.wikimedia.org/wiki/File:东灵山步道_-_East_Lingshan_Mountain_Trail_-_2016.08_-_panoramio.jpg",
+        "relation": "同景区",
+        "scope": "东灵山草甸步道",
+        "date": "2016-08-07",
+        "scene": "从石阶下望草甸，低云压在群山上方",
+        "settings": "原页 EXIF · 佳能 S100V 5.2 mm，f/4 1/500 秒，ISO 160",
+        "distance_km": 6.64
+      },
+      {
+        "id": "01_P03",
+        "src": "/photos/01_P03.jpg",
+        "title": "东灵山主峰石碑",
+        "author": "rheins",
+        "license": "CC BY 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+        "url": "https://commons.wikimedia.org/wiki/File:灵山主峰_-_Main_Peak_of_Lingshan_Mountain_-_2011.10_-_panoramio.jpg",
+        "relation": "同景区",
+        "scope": "东灵山主峰石碑",
+        "date": "2011-10-08",
+        "scene": "灵山主峰石碑、石堆和灰云",
+        "settings": "原页 EXIF · E-PL1 14 mm，f/6.3 1/1250 秒，ISO 200"
+      }
+    ],
+    "guide": {
+      "themes": "草甸起伏、云影和山脊",
+      "seasons": "盛夏参考 01_P01 的草甸绿坡，秋季可利用冷暖色差分离前后山。",
+      "light": "白天等云隙光扫过草坡。日出及星空题材须先核实夜间准入。",
+      "composition": "在封禁范围外的开放观景处尝试远摄。让山脊从下方延伸至亮部。若步道将来恢复开放，可参考 P02 用石阶引导视线。",
+      "lens": "全画幅横幅 70–200 mm 拍远山。近处有引导线时试 28–35 mm 竖幅。",
+      "exposure": "建议 f/8，先以亮云测光。草叶晃动时用 1/250 秒或更快，按需提高 ISO。",
+      "difficulty": "未知",
+      "access": "北京市政府 2026-09-03 报道东灵山仍处于封禁阶段，门头沟区 10 月通报联合执法。未核到恢复开放公告，不安排入山或夜爬。",
+      "precautions": "低云压住主峰时保留一条亮草坡。雷雨或浓雾时停止拍摄，勿为寻找前景越过封禁线。",
+      "source": "https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202609/t20260903_4849024.html",
+      "checked": "2026-12-22",
+      "note": "待核实合法远眺处和视线。主峰开放以管理方后续公告为准，旧步道照片只作构图参考。",
+      "source_label": "北京市政府封禁提示",
+      "additional_sources": [
+        {
+          "label": "门头沟区生态保护执法通报",
+          "url": "https://www.bjmtg.gov.cn/mtg11J027/bmdt/202610/1760b8c16e9c4f4ba014ca0c87a6c6de.shtml"
+        }
+      ]
+    },
+    "online_panorama": {
+      "title": "东灵山云海",
+      "url": "https://www.720yun.com/t/12vkz7p7rd9?scene_id=81275544",
+      "author": "Eric Zhang",
+      "relation": "位置未知",
+      "checked": "2026-12-22",
+      "note": "拍摄高度与具体位置未确认，可能为航拍。"
+    },
+    "site_review": {
+      "status": "待核实",
+      "station_note": "步道、草坡和峰碑照片的拍摄点均未与地图点重合。",
+      "target_note": "候选主峰位于京冀边界附近。近端地形起伏可能影响视线，需现场核对。",
+      "access_note": "资料显示东灵山封禁，未核实恢复开放。请勿按历史照片或示例坐标进山。",
+      "checked": "2026-12-22",
+      "sources": [
+        {
+          "label": "步道参考照",
+          "url": "https://commons.wikimedia.org/wiki/File:东灵山步道_-_East_Lingshan_Mountain_Trail_-_2016.08_-_panoramio.jpg"
+        },
+        {
+          "label": "主峰石碑",
+          "url": "https://commons.wikimedia.org/wiki/File:灵山主峰_-_Main_Peak_of_Lingshan_Mountain_-_2011.10_-_panoramio.jpg"
+        },
+        {
+          "label": "OpenStreetMap 东灵山",
+          "url": "https://www.openstreetmap.org/node/4239169209"
+        },
+        {
+          "label": "北京市政府",
+          "url": "https://www.beijing.gov.cn/fuwu/bmfw/sy/jrts/202605/t20260506_4636633.html"
+        }
+      ],
+      "terrain": {
+        "distance_m": 6872.302,
+        "azimuth_deg": 325.3549,
+        "min_clearance_m": -10.219,
+        "obstruction_distance_m": 59.759,
+        "candidate_name": "东灵山主峰"
+      }
+    }
+  },
+  {
+    "spot_id": 2,
+    "lng": 115.78,
+    "lat": 40.58,
+    "reviewed_on": "2026-12-22",
+    "photos": [
+      {
+        "id": "02_P02",
+        "src": "/photos/02_P02.jpg",
+        "title": "海坨云海",
+        "author": "rheins",
+        "license": "CC BY 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+        "url": "https://commons.wikimedia.org/wiki/File:海坨云海_-_Sea_of_Clouds_-_2013.06_-_panoramio.jpg",
+        "relation": "同景区",
+        "scope": "海坨云海",
+        "date": "2013-06-24",
+        "scene": "白云从右侧漫上绿岭，远处蓝天",
+        "settings": "原页 EXIF · E-PL5 12 mm，f/7.1 1/500 秒，ISO 200",
+        "distance_km": 3.31
+      },
+      {
+        "id": "02_P03",
+        "src": "/photos/02_P03.jpg",
+        "title": "山下远眺海坨雪道",
+        "author": "N509FZ",
+        "license": "CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "url": "https://commons.wikimedia.org/wiki/File:Haituo_Mountains_(20210212140022).jpg",
+        "relation": "周边参考",
+        "scope": "山下远眺海坨雪道",
+        "date": "2021-02-12",
+        "scene": "山下公路、山体与白色雪道，薄云",
+        "settings": "原页 EXIF · iPhone 8 Plus 3.99 mm，f/1.8 1/2000 秒，ISO 20"
+      }
+    ],
+    "guide": {
+      "themes": "云海越岭、山脊轮廓",
+      "seasons": "夏末秋初雨后可等云层漫过山脊。冬季可在低处试拍雪道与山形。",
+      "light": "白天侧光勾出云边。若有正式日出专场，再按活动时间安排逆光拍摄。",
+      "composition": "仅在延庆奥园开放观景区内取景。从小海坨附近向北偏东寻找大海坨，让山脊转折入画。方向以小海坨为起点，与地图示例站位不同。",
+      "lens": "全画幅 24–35 mm 横幅留云层，85–135 mm 提取山脊缺口。",
+      "exposure": "建议 f/8、1/250 秒起，按白云高光调 ISO。固定曝光短连拍，挑云边刚越过山脊的一帧。",
+      "difficulty": "未知",
+      "access": "2026-08-21 报道为冬奥村乘缆车至海陀云境。10 月 3 日报道的是国庆日出专场。当前观光班次未知。大海陀保护区 2015-07-13 公告禁登主峰，现行细则待核实。",
+      "precautions": "核对风速和缆车停运通知。云吞没步道时留在开放平台内。低温时备好电池。",
+      "source": "https://xinwen.bjd.com.cn/content/s6a881841e4b03fa51a8334e4.html",
+      "checked": "2026-12-22",
+      "note": "待核实冬季观光票、首末班、观景台朝向及大海陀保护区现行边界。平台与主峰分开标注。",
+      "source_label": "海陀云境缆车报道",
+      "additional_sources": [
+        {
+          "label": "小海陀国庆日出活动",
+          "url": "https://xinwen.bjd.com.cn/content/s6ac0a09ad5def922be11a2e3.html?innerId=1"
+        },
+        {
+          "label": "2015 年禁登公告（转载）",
+          "url": "https://travel.qianggen.net/2015/0714/45082.html"
+        }
+      ]
+    },
+    "online_panorama": {
+      "title": "海陀山",
+      "url": "https://www.720yun.com/vr/6e2jzzkOvk3",
+      "author": "Sunknight",
+      "relation": "位置未知",
+      "checked": "2026-12-22",
+      "note": "尚未确认画面对应大海坨或小海坨。"
+    },
+    "site_review": {
+      "status": "有冲突",
+      "station_note": "档案标为北京，示意边界显示原点在河北一侧。站位归属尚有冲突，保留原档。",
+      "target_note": "大海坨主峰、小海坨观景区和地图点须分别核对。照片中的标石不能用来确定站位。",
+      "access_note": "请核对延庆奥园当日开放区域和缆车班次，不能把主峰当成允许抵达的目的地。",
+      "checked": "2026-12-22",
+      "sources": [
+        {
+          "label": "北京市政府",
+          "url": "https://www.beijing.gov.cn/renwen/sy/whkb/201906/t20190613_1866333.html"
+        },
+        {
+          "label": "OpenStreetMap 大海坨山",
+          "url": "https://www.openstreetmap.org/node/292760082"
+        }
+      ],
+      "terrain": {
+        "distance_m": 3300.493,
+        "azimuth_deg": 99.7432,
+        "min_clearance_m": -110.43,
+        "obstruction_distance_m": 374.384,
+        "candidate_name": "大海坨山（海陀山主峰）"
+      }
+    }
+  },
+  {
+    "spot_id": 16,
+    "lng": 115.2,
+    "lat": 39.1,
+    "reviewed_on": "2026-12-22",
+    "photos": [
+      {
+        "id": "16_P02",
+        "src": "/photos/16_P02.jpg",
+        "title": "东望狼牙山",
+        "author": "stuttgartgoal",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+        "url": "https://commons.wikimedia.org/wiki/File:东望狼牙山_-_panoramio.jpg",
+        "relation": "同景区",
+        "scope": "东望狼牙山",
+        "date": "2011-06-05",
+        "scene": "近崖夹出谷地，远峰灰淡，能见度较低",
+        "settings": "原页 EXIF · 佳能 A3100 IS 6.2 mm，f/8 1/125 秒，ISO 80"
+      },
+      {
+        "id": "16_P03",
+        "src": "/photos/16_P03.jpg",
+        "title": "西望狼牙山东麓",
+        "author": "stuttgartgoal",
+        "license": "CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+        "url": "https://commons.wikimedia.org/wiki/File:西望狼牙山东麓_-_panoramio.jpg",
+        "relation": "同景区",
+        "scope": "西望狼牙山东麓",
+        "date": "2011-06-05",
+        "scene": "西望东麓岩壁与绿坡，天空泛白",
+        "settings": "原页 EXIF · 佳能 A3100 IS 6.2 mm，f/8 1/1600 秒，ISO 1600"
+      }
+    ],
+    "guide": {
+      "themes": "锯齿状峰林、侧光岩壁",
+      "seasons": "初夏绿坡衬浅色岩壁，秋季可用红叶作小面积前景。",
+      "light": "在允许的开放时段等斜光照上石壁。向西拍晨光照峰，向东拍逆光轮廓，方向不同。",
+      "composition": "在获准开放的步道护栏内寻找峰间缺口。参考 P02 以近崖框住远山，或按 P03 让坡线斜穿横幅。避开天线。",
+      "lens": "全画幅 35–50 mm 竖幅拍峡谷，70–135 mm 横幅压缩峰林。",
+      "exposure": "建议 f/8、ISO 100 起。以受光岩壁定曝光，暗谷过黑时再拍一张较亮的，保留岩壁纹理。",
+      "difficulty": "未知",
+      "access": "2026-02-03 公告的早入只限立春当天。11-23 起媳妇岭除岭上咖观赏区外封闭。主景区日常时段及原点路线未知。",
+      "precautions": "山雾过浓会抹平峰间层次。雨雪后避开湿滑台阶，不跨栏、不在狭窄石阶支脚架。",
+      "source": "https://www.sohu.com/a/983295577_121106842",
+      "checked": "2026-12-22",
+      "note": "待核实原照所在侧、主峰称谓和可入园时间。媳妇岭管控范围不能外推到整个景区。",
+      "source_label": "立春日出活动",
+      "additional_sources": [
+        {
+          "label": "媳妇岭养护公告",
+          "url": "https://feng.ifeng.com/c/8yIJL0raKeX"
+        }
+      ]
+    },
+    "online_panorama": {
+      "title": "狼牙山风景区全景",
+      "url": "https://www.720yun.com/vr/888jzOmukw9",
+      "author": "铭洋四海",
+      "relation": "同景区",
+      "checked": "2026-12-22",
+      "note": "包含多个游览点，摄影视角与原站位的关系待核实。"
+    },
+    "site_review": {
+      "status": "待核实",
+      "station_note": "原照无站位定位信息。两张补充实拍分别向东和向西，不能反推原照朝向。",
+      "target_note": "莲花峰和棋盘陀的主峰称谓存在分歧。自然峰与纪念塔是不同目标，暂不估算视线。",
+      "access_note": "原点路线未核实。媳妇岭局部管控与主景区开放范围不同，请查看当日公告。",
+      "checked": "2026-12-22",
+      "sources": [
+        {
+          "label": "原始参考照",
+          "url": "https://commons.wikimedia.org/wiki/File:LangYaShan5.jpg"
+        },
+        {
+          "label": "中国地情网",
+          "url": "https://zhongguodiqing.cn/msms/ms/201904/t20190422_4867754.shtml"
+        },
+        {
+          "label": "京报网",
+          "url": "https://news.bjd.com.cn/2025/09/25/11322630.shtml"
+        }
+      ],
+      "terrain": null
+    }
+  },
+  {
+    "spot_id": 18,
+    "lng": 117.28,
+    "lat": 40.1,
+    "reviewed_on": "2026-12-22",
+    "photos": [
+      {
+        "id": "18_P02",
+        "src": "/photos/18_P02.jpg",
+        "title": "盘山山门",
+        "author": "rheins",
+        "license": "CC BY 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+        "url": "https://commons.wikimedia.org/wiki/File:盘山山门_-_Entrance_of_Mount_Panshan_-_2015.10_-_panoramio.jpg",
+        "relation": "同景区",
+        "scope": "盘山山门",
+        "date": "2015-10-18",
+        "scene": "山门、门前广场与背景山脊，蓝天薄云",
+        "settings": "原页 EXIF · 佳能 S100V 5.2 mm，f/4 1/640 秒，ISO 80",
+        "distance_km": 2.66
+      },
+      {
+        "id": "18_P03",
+        "src": "/photos/18_P03.jpg",
+        "title": "盘山南天门",
+        "author": "rheins",
+        "license": "CC BY 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+        "url": "https://commons.wikimedia.org/wiki/File:盘山南天门_-_South_Heaven_Gate_of_Mount_Panshan_-_2015.10_-_panoramio.jpg",
+        "relation": "同景区",
+        "scope": "盘山南天门",
+        "date": "2015-10-18",
+        "scene": "石阶仰望南天门楼，树影与蓝天",
+        "settings": "原页 EXIF · 佳能 S100V 5.2 mm，f/2 1/1250 秒，ISO 80",
+        "distance_km": 0.96
+      }
+    ],
+    "guide": {
+      "themes": "峰塔与红墙、松石和石阶",
+      "seasons": "秋季红黄树冠衬白塔。冬季只在开放的下段拍常绿松枝与岩石。",
+      "light": "开放后上午可参考 18_P01 的亮塔和暗松。阴天以柔光拍石纹，不预设能看日出。",
+      "composition": "冬季在开放路段用松枝框景。上段恢复开放后，可参考南天门附近照片向北偏西构图。该朝向不适用于地图示例点。",
+      "lens": "全画幅 24–35 mm 竖幅拍门楼，50–85 mm 横幅收拢寺院与塔。",
+      "exposure": "建议 f/8、ISO 100 起。先检查白塔高光，松林过暗时包围曝光。手持拍枝叶尽量快于 1/125 秒。",
+      "difficulty": "未知",
+      "access": "2026-11-30 起冬游限山门至万松寺步行或入胜索道往返。万松寺以上封闭，云松、挂月索道和观光车停运。莲花岭检票口和售票口暂时关闭。每日时刻未知。",
+      "precautions": "台阶湿滑时不倒退取景。低云遮塔改拍近景松石。出发前复查防火和索道通知。",
+      "source": "https://www.sina.cn/news/detail/5371052823940742.html",
+      "checked": "2026-12-22",
+      "note": "待核实上段重开日期、步道具体拍摄处及三脚架限制。门楼、步道和峰顶分开核对。",
+      "source_label": "冬游防火路线通知",
+      "additional_sources": [
+        {
+          "label": "万松寺以上封闭报道",
+          "url": "https://www.sina.cn/news/detail/5371644128267514.html"
+        },
+        {
+          "label": "盘山景区介绍",
+          "url": "https://www.eco.gov.cn/news_info/40472.html"
+        }
+      ]
+    },
+    "online_panorama": {
+      "title": "蓟州文旅-挂月峰",
+      "url": "https://www.720yun.com/vr/ca9jtOhwef3",
+      "author": "川奈久之",
+      "relation": "同景区",
+      "checked": "2026-12-22",
+      "note": "可参考挂月峰附近的阶梯和山体。"
+    },
+    "site_review": {
+      "status": "待核实",
+      "station_note": "原参考照与地图示例点相距约 0.94 公里。山门和南天门的照片也来自不同位置。",
+      "target_note": "挂月峰与峰塔位置不同。照片看向峰顶的方向不能直接套用在地图点上。",
+      "access_note": "冬游公告限制万松寺以上路段。请先确认开放范围和可用入口，勿按示例点登顶。",
+      "checked": "2026-12-22",
+      "sources": [
+        {
+          "label": "盘山参考照",
+          "url": "https://commons.wikimedia.org/wiki/File:盘山_-_Mount_Panshan_-_2015.10_-_panoramio_(1).jpg"
+        },
+        {
+          "label": "景区介绍",
+          "url": "https://www.eco.gov.cn/news_info/40472.html"
+        },
+        {
+          "label": "OpenStreetMap 挂月峰",
+          "url": "https://www.openstreetmap.org/node/3809517142"
+        },
+        {
+          "label": "天津政务网",
+          "url": "https://www.tj.gov.cn/sq/yztj/jqjs/202005/t20200520_2467998.html"
+        }
+      ],
+      "terrain": {
+        "distance_m": 1147.755,
+        "azimuth_deg": 297.6291,
+        "min_clearance_m": -30.812,
+        "obstruction_distance_m": 598.829,
+        "candidate_name": "盘山挂月峰"
+      }
+    }
+  }
+]

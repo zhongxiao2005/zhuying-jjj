@@ -1,4 +1,6 @@
+import json
 import logging
+from pathlib import Path
 
 import psycopg2
 from fastapi import FastAPI, Request
@@ -13,7 +15,8 @@ from .routers.spots import router
 from .routers.custom import router as custom_router
 from .routers.sightline import router as sightline_router
 
-app = FastAPI(title="逐影京津冀", version="18.0.0", description=(
+API_MAJOR = json.loads((Path(__file__).resolve().parents[2] / "api-version.json").read_text(encoding="utf-8"))["major"]
+app = FastAPI(title="逐影京津冀", version=f"{API_MAJOR}.0.0", description=(
     "本地摄影机位与拍摄窗口服务。经纬度采用 WGS84，高程单位为米，时间按北京时间计算。"
     "机位、目标点和暗夜分区为示意，天气来源见 source。"))
 app.add_middleware(GZipMiddleware, minimum_size=1500, compresslevel=4)

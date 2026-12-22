@@ -1,4 +1,5 @@
 import { hour, bestWindow } from './time.js'
+import { publishedMedia } from './preview/publishedMedia.js'
 
 export const tripKinds = {
   sunset: {key:'sunset', theme:'日落', label:'当日日落'},
@@ -27,6 +28,7 @@ export function matches(spot, filters) {
   const words = filters.text.trim().toLowerCase().split(/\s+/)
   const fields = [spot.name, spot.region, spot.target, ...spot.themes].join(' ').toLowerCase()
   return (filters.region === '全部' || spot.region === filters.region)
+    && (!filters.media || publishedMedia(spot)[filters.media] === true)
     && !(filters.hideUncertain && spot.station?.needs_check)
     && filters.themes.every(t => spot.themes.includes(t))
     && spot.bortle <= filters.bortle && words.every(word => fields.includes(word))

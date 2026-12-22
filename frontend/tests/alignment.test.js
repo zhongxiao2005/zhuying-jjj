@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { alignmentAt, alignmentWindows, bearingTo } from '../src/alignment.js'
+import { alignmentAt, alignmentWindows, angularSeparation, bearingTo, exactDirectionAt, hasExactTrack, targetWindows } from '../src/alignment.js'
 import { hour, minute } from '../src/time.js'
 
 const spot = { lng: 116, lat: 40 }
@@ -149,4 +149,102 @@ test('48 小时太阳分钟轨迹与 61 小时月球数据按时间排序，无�
   const median = elapsed.sort((a, b) => a - b)[2]
   t.diagnostic('完整 48 小时扫描中位耗时 ' + median.toFixed(2) + ' ms')
   assert.ok(median < 200)
+})
+
+test('空间夹角按球面计算，跨北、高仰角、极点与极小角差可区分', () => {
+  assert.ok(Math.abs(angularSeparation(359, 0, 1, 0) - 2) < 1e-9)
+  assert.equal(angularSeparation(0, -90, 180, 90), 180)
+  assert.ok(Math.abs(angularSeparation(0, 10, 180, -10) - 180) < 1e-9)
+  assert.equal(angularSeparation(274, 90, 10, 89), 1)
+  assert.ok(Math.abs(angularSeparation(180, 89.6, 0, 89.6) - 0.8) < 1e-9)
+  assert.ok(Math.abs(angularSeparation(30, 20, 30, 20.0000001) - 1e-7) < 1e-12)
+  for (const bad of [null, undefined, NaN, Infinity, '0']) {
+    assert.equal(angularSeparation(bad, 0, 0, 0), null)
+    assert.equal(angularSeparation(0, bad, 0, 0), null)
+    assert.equal(angularSeparation(0, 0, bad, 0), null)
+    assert.equal(angularSeparation(0, 0, 0, bad), null)
+  }
+  assert.equal(angularSeparation(0, 90.001, 0, 0), null)
+})
+
+test('接近窗口按最小空间角差选分钟，方位差更小但仰角过高时不选', () => {
+  const f = { sunTrack: solar([[359, 10], [0, 10.9], [0.1, 10], [0, 11], [0, 11.001]]) }
+  const [window] = targetWindows(spot, north, start, f, 0, 10)
+  assert.equal(window.start, start)
+  assert.equal(window.ms, start + 2 * minute)
+  assert.equal(window.end, start + 3 * minute)
+  assert.ok(window.separation > 0.098 && window.separation < 0.099)
+  assert.equal(window.terrainStatus, 'unknown')
+  assert.deepEqual(targetWindows(spot, north, start, f, 0, 10, 0.09), [])
+  assert.equal(alignmentWindows(spot, north, start, f, 0)[0].ms, start + minute)
+})
+
+test('高仰角下不以水平方位差提前筛掉机会，目标允许负仰角，日月水平线以下不收录', () => {
+  const f = { sunTrack: solar([[180, 89.6], [0, 0], [0, -0.5], [0, 0.25]]) }
+  const [high] = targetWindows(spot, north, start, f, 0, 89.6)
+  assert.equal(high.ms, start)
+  assert.equal(high.aligned, true)
+  assert.ok(Math.abs(high.separation - 0.8) < 1e-9)
+  const [low] = targetWindows(spot, north, start, f, 0, -0.75)
+  assert.equal(low.start, start + 3 * minute)
+  assert.equal(low.end, low.start)
+  assert.ok(Math.abs(low.separation - 1) < 1e-9)
+})
+
+test('山脊遮挡、轨迹缺测分别断开窗口，保留最早并列值且不使用小时数据补空', () => {
+  const f = { terrain, sunTrack: solar([[0, 9.7], [0, 9.8], [0, 10.2], [0, 10], [0, 10]]),
+    hours: hourly([[0, 10, 0, 10], [0, 10, 0, 10]]) }
+  f.sunTrack.points[6] = null
+  const windows = targetWindows(spot, north, start, f, 0, 10)
+  assert.deepEqual(windows.map(w => [w.body, w.terrainStatus, (w.start-start)/minute, (w.end-start)/minute,
+    (w.ms-start)/minute]), [['sun','blocked',0,0,0], ['sun','visible',1,2,1], ['sun','visible',4,4,4]])
+  assert.equal(hasExactTrack(f, 'sun'), true)
+  assert.equal(hasExactTrack(f, 'moon'), false)
+  assert.equal(hasExactTrack(f, 'sun', start + 3 * minute), false)
+  assert.equal(exactDirectionAt('sun', start + 5 * minute, f), null)
+  assert.deepEqual(targetWindows(spot, north, start, {hours:f.hours}, 0, 10), [])
+})
+
+test('只有月球轨迹可用时跨北弦插值，不推断月亮的地形遮挡', () => {
+  const f = { terrain, moonTrack: {...solar([[358, 8], [3, 8]]), step_seconds:300} }
+  assert.equal(hasExactTrack(f, 'moon', start + 2 * minute), true)
+  assert.equal(hasExactTrack(f, 'moon', start + 6 * minute), false)
+  const [moon] = targetWindows(spot, north, start, f, 0, 8)
+  assert.equal(moon.body, 'moon')
+  assert.equal(moon.ms, start + 2 * minute)
+  assert.equal(moon.terrainStatus, null)
+  assert.ok(moon.separation < 0.01)
+  assert.deepEqual(exactDirectionAt('moon', moon.ms, f), {azimuth:moon.azimuth, elevation:moon.elevation})
+})
+
+test('几何接近只扫描时间轴与原始轨迹的交集，首分钟向上、48 小时末端可选', () => {
+  const f = {
+    sunTrack: { ...solar([[0,10],[0,10]]), fields:['azimuth','elevation'] },
+    moonTrack: { ...solar([[0,10],[0,10]], start + 48 * hour), step_seconds:300 },
+  }
+  const windows = targetWindows(spot, north, start + 1, f, 0, 10, 0)
+  assert.deepEqual(windows.map(w => [w.body, w.start, w.end]), [
+    ['sun', start + minute, start + minute],
+    ['moon', start + 48 * hour, start + 48 * hour],
+  ])
+})
+
+test('演示目标、无效仰角、错误轨迹结构和缺测值不生成空间对齐窗口', () => {
+  const f = { sunTrack:solar([[0, 0.5]]) }
+  const demo = { ...north, approximate:true }
+  assert.equal(alignmentAt(spot, demo, start, f, 0), null)
+  assert.deepEqual(alignmentWindows(spot, demo, start, f, 0), [])
+  assert.deepEqual(targetWindows(spot, demo, start, f, 0, 0), [])
+  for (const bad of [undefined, null, NaN, 91, -91]) {
+    assert.deepEqual(targetWindows(spot, north, start, f, 0, bad), [])
+  }
+  for (const tolerance of [null, NaN, 181, -1]) {
+    assert.deepEqual(targetWindows(spot, north, start, f, 0, 0, tolerance), [])
+  }
+  for (const bad of [{scale:null}, {step_seconds:300}, {start:'invalid'}, {points:[0]}, {points:[0,null]},
+    {points:[null,500]}, {points:[NaN,500]}, {fields:['elevation','azimuth']}]) {
+    const input = {sunTrack:{...f.sunTrack, ...bad}}
+    assert.equal(hasExactTrack(input, 'sun'), false)
+    assert.deepEqual(targetWindows(spot, north, start, input, 0, 0), [])
+  }
 })

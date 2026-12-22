@@ -15,7 +15,8 @@ import { bestWindow, currentMinute } from './time.js'
 import { listSpots, request, saveSpot, updateSpot, deleteSpot } from './api.js'
 import { matches, tripKind } from './catalog.js'
 import { readPlan, writePlan } from './planLink.js'
-import { hasPhoto, localPhotos } from './preview/photos.js'
+import { hasPhoto, clearPhotos, movePhotos } from './preview/photos.js'
+import { reviewedTarget } from './preview/fieldNotes.js'
 import SpotActions from './components/SpotActions.vue'
 import ShootingTarget from './components/ShootingTarget.vue'
 import { isFresh, sourceLabel, useForecasts } from './forecast.js'
@@ -33,12 +34,12 @@ const initial = readPlan()
 const restored = ref(false)
 const is3D = ref(initial.is3D)
 const expanded = ref(false)
-const defaults = { region: '全部', themes: [], text: '', bortle: 9, hideUncertain: false }
+const defaults = { region: '全部', themes: [], text: '', bortle: 9, hideUncertain: false, media: '' }
 const filters = ref({ ...defaults })
 const layers = ref({ enhance: true, light: true, shadows: true, zones: false, nightlights: false, borders: true, sight: false, directions: true })
 const filtered = computed(() => spots.value.filter(s => matches(s, filters.value)))
 const showExtras = computed(() => ['全部','北京'].includes(filters.value.region) &&
-  !filters.value.text && !filters.value.themes.length && filters.value.bortle===9 && !filters.value.hideUncertain)
+  !filters.value.media && !filters.value.text && !filters.value.themes.length && filters.value.bortle===9 && !filters.value.hideUncertain)
 
 const start = ref(initial.start ?? initial.ms ?? currentMinute())
 const ms = ref(initial.ms ?? start.value)
@@ -70,10 +71,20 @@ function placePoint(point) {
     targetWarning.value = '请选离机位更远的目标'
     return
   }
-  target.value = { lng:point.lng, lat:point.lat, name:'手选目标', approximate:false }
+  setTarget({ lng:point.lng, lat:point.lat, name:'手选目标', approximate:false })
+}
+function setTarget(point) {
+  if (!point) return
+  target.value = point
   layers.value.sight = true
   aiming.value = false
 }
+// 资料撤回或目标变动时，已选的核实目标也随之失效。手选目标不依赖目录。
+watch(() => reviewedTarget(current.value), peak => {
+  if (!target.value?.id || target.value === peak) return
+  target.value = null
+  layers.value.sight = false
+})
 const modal = ref(null)
 const timeline = ref(null)
 const regionalMap = ref(null)
@@ -101,7 +112,7 @@ function themeForDetail(theme) {
 }
 watch(start, () => { trip.value = null })
 watch(current, (next, previous) => {
-  if (previous?.temporary && previous.id !== next?.id) localPhotos.delete(previous.id)
+  if (previous?.temporary && previous.id !== next?.id) clearPhotos(previous.id)
   themeForDetail('')
   aiming.value = false
   if (target.value) layers.value.sight = false
@@ -148,7 +159,8 @@ async function loadCatalog() {
     const existing = new Map(spots.value.map(s => [s.id, s]))
     spots.value = data.map(s => {
       const old = existing.get(s.id)
-      if (old && old.revision === s.revision) return Object.assign(old, s)
+      // 资料从独立审核目录加载，撤回资料时数据库 revision 可能没有变化。
+      if (old && old.revision === s.revision) return Object.assign(old, s, {field_notes:s.field_notes})
       if (old) {
         moveLocalPanorama(old,s)
         invalidate(s.id)
@@ -159,15 +171,16 @@ async function loadCatalog() {
     for (const [id, old] of existing) {
       if (!latest.has(id)) {
         invalidate(id)
-        localPhotos.delete(id)
+        clearPhotos(id)
         removeLocalPanorama(old)
       }
     }
     compared.value = compared.value.map(s => latest.get(s.id)).filter(Boolean)
-    if (current.value && !current.value.temporary && current.value !== latest.get(current.value.id)) {
+    if (current.value && !current.value.temporary) {
       const replacement = latest.get(current.value.id)
-      if (replacement) select(replacement)
-      else current.value = null
+      // 撤回外链等资料可以不改机位版本号。重连也要按当前筛选重新判断。
+      if (!replacement || !filtered.value.includes(replacement)) current.value = null
+      else if (current.value !== replacement) select(replacement)
     }
     catalog.value = 'online'
   } catch {
@@ -176,7 +189,7 @@ async function loadCatalog() {
     checking.value = false
   }
   if (!restored.value) {
-    const requested = spots.value.find(s => s.id === initial.id)
+    const requested = filtered.value.find(s => s.id === initial.id)
     if (requested && !current.value) select(requested)
     // 离线样例库里没有自建机位。等重连成功或用户另选机位，再重写当前链接。
     restored.value = !initial.id || !!current.value || catalog.value === 'online'
@@ -190,11 +203,11 @@ watch([plan, restored], () => {
 const sceneSpots = computed(() => current.value?.temporary ? [current.value, ...spots.value] : spots.value)
 const panoramaSpots = computed(() => [...sceneSpots.value.filter(hasPanorama), ...extraPanoramas])
 // 浏览其他实景只切换取景器，保留地图机位、拍摄时间和手选目标。
-function openScene(spot) {
+function openScene(spot, album = false) {
   if (picking.value || aiming.value || adding.value || comparing.value) return
   timeline.value?.pause()
   expanded.value = false
-  scene.value = { spot }
+  scene.value = { spot, album }
 }
 
 function select(spot, route) {
@@ -230,7 +243,7 @@ async function beginAdd(edit = false) {
   const selected = current.value
   checking.value = true
   try {
-    const health = await request('/health', {timeout:4000})
+    const health = await request('/health')
     if (health.status !== 'ok' || health.service !== 'zhuying') throw Error('机位服务不可用')
   } catch {
     catalog.value = 'offline'
@@ -258,10 +271,7 @@ async function addSpot(fields) {
       compared.value = compared.value.map(s => s.id === spot.id ? spot : s)
     } else {
       spots.value.push(spot)
-      if (original?.temporary && localPhotos.has(original.id)) {
-        localPhotos.set(spot.id, localPhotos.get(original.id))
-        localPhotos.delete(original.id)
-      }
+      if (original?.temporary) movePhotos(original.id, spot.id)
     }
     const updated = spots.value.find(s => s.id === spot.id)
     if (editing.value || original?.temporary) moveLocalPanorama(original, updated)
@@ -285,7 +295,7 @@ async function removeSpot() {
     invalidate(spot.id)
     compared.value = compared.value.filter(s => s.id !== spot.id)
     spots.value = spots.value.filter(s => s.id !== spot.id)
-    localPhotos.delete(spot.id)
+    clearPhotos(spot.id)
     removeLocalPanorama(spot)
     current.value = null
     adding.value = editing.value = showDetail.value = false
@@ -345,8 +355,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', escape))
         @close="showDetail = false" @toggle="toggleCompare" @select="select">
         <SpotActions :key="current.id" :spot="current" :plan="plan" :online="catalog === 'online' && !checking" @edit="beginAdd(true)" />
         <ShootingTarget :spot="current" :target="target" :ms="ms" :start="start" :forecast="forecast"
-          @seek="timeline?.seek($event)" @choose="chooseTarget" @clear="target = null; layers.sight = false" />
-        <PanoramaEntry :spot="current" @open="openScene" />
+          @seek="timeline?.seek($event)" @choose="chooseTarget" @use-target="setTarget" @clear="target = null; layers.sight = false" />
+          <PanoramaEntry :spot="current" @open="openScene" @album="openScene(current,true)" />
         <PhotoPreview :spot="current" :ms="ms" :forecast="forecast" :show-demo="showDemo" v-model:expanded="expanded" />
         <PrivateWeather v-if="catalog === 'online' && (current.temporary || current.is_custom)"
           :key="current.id" :forecast="forecast" @query="queryOnce(current)" />
@@ -361,8 +371,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', escape))
     </div>
     <AddSpotModal v-if="adding" ref="modal" v-model:picking="picking" :spot="current" :saving="saving" :error="saveError"
       :editing="editing" @remove="removeSpot" @close="adding = false" @save="addSpot" />
-    <PanoramaViewer v-if="hasPanorama(scene?.spot)" :spot="scene.spot" :spots="panoramaSpots"
-      @select="openScene" @directory="openScene(null)" @close="scene = null" />
+    <PanoramaViewer v-if="!scene?.album && hasPanorama(scene?.spot)" :spot="scene.spot" :spots="panoramaSpots"
+      @select="openScene" @album="openScene(scene.spot,true)" @directory="openScene(null)" @close="scene = null" />
     <SceneGallery v-else-if="scene" :initial="scene.spot" :spots="sceneSpots" :panoramas="panoramaSpots"
       @panorama="openScene" @close="scene = null" />
   </main>

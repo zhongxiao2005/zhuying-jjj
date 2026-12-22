@@ -103,6 +103,28 @@ def _chord(start_m, end_m, arc, fraction, radius):
     return a * math.sin(arc) / ((a/b)*math.sin(arc*fraction) + math.sin(arc*(1-fraction))) - radius
 
 
+def _slope(eye, elevation, arc, radius):
+    """与 _chord 使用同一曲率，在机位的水平、竖直坐标系中求仰角正切。"""
+    # 竖直分量为 (R+h)cos(arc) - (R+eye)，半角写法减少近距离时相减损失。
+    r = radius + elevation
+    vertical = elevation - eye - 2*r*math.sin(arc/2)**2
+    return vertical / (r*math.sin(arc))
+
+
+def _minimum_height(points, eye, end, arc, radius):
+    """目标顶端刚好越过所有内部采样点所需的离地总高，不含 5 米判别余量。"""
+    # 最大仰角可能在机位近处，未必是当前净空最小点。须在压缩剖面前遍历全部样本。
+    slope = max(_slope(eye, points[i][1], arc*points[i][0], radius)
+                for i in range(1, len(points)-1))
+    # 令 _slope(eye, end + h, arc, radius) = slope，反解 h。
+    # 分母不为正时，视线与目标当地的竖直射线没有有限交点。
+    denominator = math.cos(arc) - slope*math.sin(arc)
+    if denominator <= 0:
+        return None
+    height = (radius + eye) / denominator - (radius + end)
+    return max(0.0, height)
+
+
 def _compact(rows):
     """长路线每个区间保留缺测或最小净空点，横坐标取该采样点实际距离。"""
     if len(rows) <= MAX_POINTS:
@@ -171,6 +193,9 @@ def _transition_conflict(points, rows, target_height, arc, radius):
         if start[3] or end[3]:
             lower = _chord(start_min + EYE, end_min + target_height, arc, fraction, radius)
             upper = _chord(start_max + EYE, end_max + target_height, arc, fraction, radius)
+        elif rows is None:
+            # 反算的临界高度与用户填写的高度不同，不能沿用原剖面上的视线。
+            lower = upper = _chord(start_min + EYE, end_min + target_height, arc, fraction, radius)
         else:
             lower = upper = rows[i][2]
         terrain_min, terrain_max = limits or (ground, ground)
@@ -201,6 +226,10 @@ def profile(start_lng, start_lat, end_lng, end_lat, target_height_m=0):
     start, end = points[0][1], points[-1][1]
     eye = None if start is None else start + EYE
     target = None if end is None else end + target_height_m
+    # 只要两端有高程且不重合，就能给出目标方向。中段缺测时仍禁止推断通视。
+    target_angle = None
+    if arc > 0 and eye is not None and target is not None:
+        target_angle = round(math.degrees(math.atan(_slope(eye, target, arc, radius))), 4)
     rows = []
     for fraction, ground, zoom, _, _, spacing in points:
         sight = _chord(eye, target, arc, fraction, radius)
@@ -209,7 +238,7 @@ def profile(start_lng, start_lat, end_lng, end_lat, target_height_m=0):
 
     missing = sum(row[1] is None for row in rows)
     status, blocked = "unknown", None
-    minimum = obstruction = None
+    minimum = obstruction = required_height = None
     conflict = False
     if missing:
         reason = "路径存在高程缺测，无法判断遮挡。"
@@ -219,8 +248,17 @@ def profile(start_lng, start_lat, end_lng, end_lat, target_height_m=0):
         # 不把起终点的设定离地高度计作障碍。保留所有内部采样，近处余量不足也提示不确定。
         lowest = min(rows[1:-1], key=lambda row: row[3])
         minimum = lowest[3]
-        if any(p[3] for p in points):
+        transitions = any(p[3] for p in points)
+        if transitions:
             conflict = _transition_conflict(points, rows, target_height_m, arc, radius)
+        if not conflict:
+            required_height = _minimum_height(points, eye, end, arc, radius)
+            if transitions and required_height is not None and required_height > 0:
+                # 当前高度的遮挡判断可能一致，但建议值恰好落在粗细地形的分歧区。
+                # 同时检查模型值和界面按 0.1 米进位的值，不改变原高度的判定。
+                shown = math.ceil(_number(required_height) * 10) / 10
+                if any(_transition_conflict(points, None, h, arc, radius) for h in (required_height, shown)):
+                    required_height = None
         if conflict:
             reason = "不同层级的地形在过渡带得出不同遮挡判断，需现场核对。"
         elif minimum < -MARGIN:
@@ -249,6 +287,7 @@ def profile(start_lng, start_lat, end_lng, end_lat, target_height_m=0):
         "status": status, "blocked": blocked, "reason": reason, "note": NOTE,
         "min_clearance_m": _number(minimum), "obstruction_distance_m": _number(obstruction),
         "observer_height_m": EYE, "target_height_m": target_height_m,
+        "target_elevation_deg": target_angle, "minimum_target_height_m": _number(required_height),
         "start_elevation_m": _number(start), "end_elevation_m": _number(end),
         "resolution_m": _number(resolution), "finest_resolution_m": _number(min(p[5] for p in points)),
         "zoom_levels": sorted({p[2] for p in points}),

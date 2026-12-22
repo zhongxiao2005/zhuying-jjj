@@ -42,12 +42,12 @@ async function run() {
     await date.fill('2026-12-31')
     const lunar = get('.detail .moon-window')
     await lunar.locator('summary').click()
-    await lunar.locator('.dark').filter({hasText:'12月31日 18:40–01月01日 01:31'}).click()
-    assert.equal(await get('.time-head strong').innerText(),'22:05')
+    await lunar.locator('.dark').filter({hasText:'12月31日 18:40–01月01日 01:36'}).click()
+    assert.equal(await get('.time-head strong').innerText(),'22:08')
     assert.match(await lunar.locator('summary').innerText(),/当前在时段内/)
-    await lunar.locator('.events button').filter({hasText:'01月01日 月升 01:32'}).click()
+    await lunar.locator('.events button').filter({hasText:'01月01日 月升 01:37'}).click()
     assert.equal(await date.inputValue(),'2027-01-01')
-    assert.equal(await get('.time-head strong').innerText(),'01:32')
+    assert.equal(await get('.time-head strong').innerText(),'01:37')
     assert.doesNotMatch(await lunar.locator('summary').innerText(),/当前在时段内/)
     await check('无预报下跨年无月时段、中点与次日月升跳转')
     assert.equal(await get('.detail .best, .detail .scores, .detail .plot, .timeline .best-period').count(),0)
@@ -59,6 +59,9 @@ async function run() {
     await get('.compare .note').filter({hasText:'缺少有效预报'}).waitFor()
     assert.equal(await get('.radar').count(),0)
     assert.deepEqual(await get('.compare tbody tr').first().locator('td').allTextContents(),['—','—'])
+    assert.match(await get('.review-row').innerText(),/站位待核实/)
+    assert.match(await get('.review-row').innerText(),/站位有冲突/)
+    assert.deepEqual(await get('.compare tbody tr').filter({hasText:'抵达难度'}).locator('td').allTextContents(),['未知','未知'])
     await button('关闭机位对比').click()
     await get('.detail .switch').click()
     await gotoSpot(1)
@@ -121,6 +124,22 @@ async function run() {
     assert.ok(measured.profile.min_step_m <= 3.5)
     assert.equal(measured.profile.fallback_count,0)
     assert.ok(measured.azimuth >= 124 && measured.azimuth < 160)
+    const angle = get('.aim .target-angle')
+    const angleText = /目标仰角\s*([+−-]?\d+(?:\.\d+)?)\s*°/
+    const readAngle = async profile => {
+      const match = (await angle.innerText()).match(angleText)
+      assert.ok(match, '手选目标应显示目标仰角')
+      const value = Number(match[1].replace('−','-'))
+      // 用局部高度差和近似曲率独立核对界面读数，允许角度显示时舍入。
+      const rise = profile.end_elevation_m + profile.target_height_m
+        - profile.start_elevation_m - profile.observer_height_m
+      const d = profile.distance_m
+      const expected = Math.atan2(rise - d*d/(2*6371000), d) * 180/Math.PI
+      assert.ok(Math.abs(value - expected) < 0.1, '仰角与地形剖面的两端高度不符')
+      return value
+    }
+    await angle.filter({hasText:angleText}).waitFor()
+    const originalAngle = await readAngle(measured.profile)
     await get('.aim .section summary').click()
     assert.match(await get('.aim .section').innerText(),/z14/)
     assert.match(await get('.aim .section').innerText(),/起点 1161\.4 m/)
@@ -130,13 +149,56 @@ async function run() {
     await height.fill('60')
     const recalc = p.waitForResponse(r=>r.url().endsWith('/api/sightline'))
     await button('重算').click()
-    assert.equal((await (await recalc).json()).profile.target_height_m,60)
-    await get('.aim .alignment summary').click()
-    await get('.aim .alignment button').first().click()
+    const raised = (await (await recalc).json()).profile
+    assert.equal(raised.target_height_m,60)
+    await p.waitForFunction(({before,pattern})=>{
+      const match = document.querySelector('.aim .target-angle')?.textContent.match(new RegExp(pattern))
+      return match && Number(match[1].replace('−','-')) > before
+    },{before:originalAngle,pattern:angleText.source})
+    assert.ok(await readAngle(raised) > originalAngle)
+    const windows = get('.aim details.target-windows')
+    if (!await windows.evaluate(el=>el.open)) await windows.locator('summary').click()
+    const tolerance = windows.getByLabel('目标夹角上限')
+    for (const limit of ['0.5','1','2']) {
+      await tolerance.selectOption(limit)
+      assert.equal(await tolerance.inputValue(),limit)
+      const candidates = windows.locator('button')
+      if (!await candidates.count()) {
+        await windows.locator('p').filter({hasText:/未找到|没有|暂无|无符合|无候选/}).first().waitFor()
+      } else {
+        await candidates.first().click()
+        assert.equal(await get('.detail h2').innerText(),'东灵山')
+      }
+    }
+    await check('目标仰角与剖面相符，抬高目标后仰角增大，三档夹角均显示候选或缺口')
+    await get('.aim .alignment:not(.target-windows) summary').click()
+    await get('.aim .alignment:not(.target-windows) button').first().click()
     assert.equal(await get('.detail h2').innerText(),'东灵山')
+    // 用同方位的太阳高度反推一个测试用目标高度，确保不只测到空列表。
+    const sun = get('.aim .alignment button').filter({hasText:'太阳'}).first()
+    await sun.click()
+    const elevation = Number((await get('.aim > p').filter({hasText:/太阳 ·/}).first().innerText())
+      .match(/高度 ([-\d.]+)°/)[1])
+    const d = raised.distance_m
+    const needed = raised.start_elevation_m + raised.observer_height_m - raised.end_elevation_m
+      + Math.tan(elevation * Math.PI/180) * d + d*d/(2*6371000)
+    assert.ok(needed > 0 && needed <= 1000, '测试高度应在表单范围内 '+needed)
+    await height.fill(needed.toFixed(1))
+    const aligned = p.waitForResponse(r=>r.url().endsWith('/api/sightline'))
+    await button('重算').click()
+    await aligned
+    await windows.waitFor()
+    assert.equal(await tolerance.inputValue(),'2','同一目标改高度应保留夹角上限')
+    if (!await windows.evaluate(el=>el.open)) await windows.locator('summary').click()
+    const match = windows.locator('button').filter({hasText:'太阳'}).first()
+    const expectedTime = (await match.innerText()).match(/跳至 (\d\d:\d\d)/)[1]
+    await time.press('End')
+    await match.click()
+    assert.equal(await get('.time-head strong').innerText(),expectedTime)
+    await check('真实地形加测试目标高度，保留所选夹角上限，跳至太阳最小空间夹角分钟')
     assert.ok(!new URL(p.url()).searchParams.has('target'))
     await button('清除目标').click()
-    assert.equal(await get('.aim .alignment').count(),0)
+    assert.equal(await get('.aim .alignment, .aim .target-windows, .aim .target-angle').count(),0)
     await button('三维地形').click()
     await check('地图手选目标、PostGIS 测距、地形剖面改高重算、方位接近时段跳转与清除')
     await get('.detail .switch').click()
@@ -153,8 +215,19 @@ async function run() {
     assert.match(await get('.compare tbody').innerText(),/1161\.4 m/)
     assert.match(await get('.compare tbody').innerText(),/档案 2303 m/)
     assert.match(await get('.compare tbody').innerText(),/低约 1142 m，待核对/)
+    assert.doesNotMatch(await get('.radar svg').textContent(),/抵达友好度/)
+    assert.match(await get('.radar svg').textContent(),/出片指数/)
+    await button('移除 东灵山').click()
+    await p.getByLabel('添加对比机位').selectOption('7')
+    await button('移除 海陀山').click()
+    await get('.radar svg').getByText('抵达友好度').waitFor()
+    assert.equal(await get('.review-row').count(),0)
+    await p.getByLabel('添加对比机位').selectOption('9')
+    await get('.review-row').getByText(/站位待核实/).first().waitFor()
+    await get('.radar svg').getByText('出片指数').waitFor()
+    assert.doesNotMatch(await get('.radar svg').textContent(),/抵达友好度/)
     await button('关闭机位对比').click()
-    await check('连续选择三个机位无强制弹窗，手动打开雷达图')
+    await check('连续选择三个机位，站位待核时省略抵达轴，换为已知难度后恢复第五轴')
     await gotoSpot(27)
     await p.waitForTimeout(1500)
     const dot=await get('.marker.selected').boundingBox()

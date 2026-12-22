@@ -10,9 +10,10 @@ import sys
 import time
 
 
-PRIMARY, SECONDARY = 8000, 8001
+API_MAJOR = json.loads((Path(__file__).resolve().parents[1] / "api-version.json").read_text(encoding="utf-8"))["major"]
+PRIMARY, SECONDARY, THIRD = 8000, 8001, 8002
 # start-backend.bat 约定。其余退出码均视为失败。
-START_PRIMARY, REUSE, START_SECONDARY = 0, 10, 11
+START_PRIMARY, REUSE, START_SECONDARY, START_THIRD = 0, 10, 11, 12
 
 
 def identify(info):
@@ -25,9 +26,10 @@ def identify(info):
     if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         return "unknown"
     major = int(version.partition(".")[0])
-    if major == 1:
+    # 只为已知旧接口启用备用端口。V2 至 V7 仍按未知服务处理。
+    if major == 1 or 8 <= major < API_MAJOR:
         return "legacy"
-    return "ready" if major >= 8 else "unknown"
+    return "ready" if major >= API_MAJOR else "unknown"
 
 
 def probe(port):
@@ -67,20 +69,19 @@ def dependencies():
 
 
 def check():
-    port = PRIMARY
-    status = probe(port)
-    if status == "legacy":
-        print("Existing V1 on 8000 left running. Checking 8001.")
-        port = SECONDARY
+    for port, code in ((PRIMARY, START_PRIMARY), (SECONDARY, START_SECONDARY), (THIRD, START_THIRD)):
         status = probe(port)
-    if status == "ready":
-        print(f"API ready: http://127.0.0.1:{port}/docs")
-        return REUSE
-    if status != "free":
-        print(f"Port {port} is busy or has no compatible API. No process was stopped.", file=sys.stderr)
-        return 1
-    dependencies()
-    return START_PRIMARY if port == PRIMARY else START_SECONDARY
+        if status == "ready":
+            print(f"API ready: http://127.0.0.1:{port}/docs")
+            return REUSE
+        if status == "free":
+            dependencies()
+            return code
+        if status != "legacy":
+            break
+        print(f"Existing legacy API on {port} left running.")
+    print(f"Port {port} is busy or has no compatible API. No process was stopped.", file=sys.stderr)
+    return 1
 
 
 def wait(port):
@@ -97,6 +98,6 @@ def wait(port):
 if __name__ == "__main__":
     if sys.argv[1:] == ["check"]:
         sys.exit(check())
-    if sys.argv[1:] in (["wait"], ["wait", "8000"], ["wait", "8001"]):
+    if sys.argv[1:] in (["wait"], ["wait", "8000"], ["wait", "8001"], ["wait", "8002"]):
         sys.exit(wait(int(sys.argv[2]) if len(sys.argv) == 3 else PRIMARY))
-    sys.exit("Usage: backend.py check | wait [8000|8001]")
+    sys.exit("Usage: backend.py check | wait [8000|8001|8002]")

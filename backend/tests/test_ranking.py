@@ -3,8 +3,9 @@ from datetime import UTC, datetime, timedelta
 from math import ceil, floor
 
 import pytest
-from astral import Observer, moon, sun
+from astral import Observer, sun
 from test_api import client, read
+from test_lunar import reference_height
 
 from app import astro, horizons, weather
 from app.db import cursor
@@ -182,7 +183,7 @@ def test_trip_dates_angles_and_obstruction_for_all_public_spots(client, requests
             expected_minute = floor((first_minute + right.timestamp() / 60) / 2)
             assert middle.timestamp() == expected_minute * 60 and 0 <= slot["score"] <= 100
             assert slot["sun_elevation"] == pytest.approx(sun.elevation(observer, middle), abs=0.01)
-            assert slot["moon_elevation"] == pytest.approx(moon.elevation(observer, middle.astimezone(UTC)), abs=0.01)
+            assert slot["moon_elevation"] == pytest.approx(reference_height(observer, middle.astimezone(UTC)), abs=0.01)
             assert 0 <= slot["moon_illumination"] <= 1
             if key == "night":
                 assert slot["sun_elevation"] <= -18
@@ -215,7 +216,7 @@ def test_best_contiguous_periods_clip_at_anchor_and_merge_over_midnight(monkeypa
     spot = {"id": 90, "is_custom": False, "lat": 39.98, "lng": 115.5,
             "elevation": 100, "bortle_level": 2, "themes": ["城市"]}
     # 固定月亮在地平线下，让零点两侧的星空条件相同。
-    monkeypatch.setattr(astro.moon, "elevation", lambda observer, when: -8)
+    monkeypatch.setattr(astro, "lunar_direction", lambda observer, when: (90, -8))
     monkeypatch.setattr(astro, "get_horizon", lambda spot: None)
     anchor = TODAY + timedelta(hours=16, minutes=43)
     first = anchor.replace(minute=0)

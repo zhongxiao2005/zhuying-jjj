@@ -9,28 +9,35 @@ const feature = (type, coordinates, properties = {}) => ({
   type: 'Feature', properties, geometry: { type, coordinates },
 })
 
-// 从目标点向东画一条射线。与边界交点为奇数，表示点在环内。
-function inRing(ring, lng, lat) {
+// 返回 1（环内）、0（边界）、-1（环外）。用叉积判点在线段哪侧，
+// 避免先算交点经度再四舍五入，把靠近边缘的区外点也当成边界。
+function ringLocation(ring, lng, lat) {
   let inside = false
   for (let i = 1; i < ring.length; i++) {
     const [x1, y1] = ring[i - 1]
     const [x2, y2] = ring[i]
-    if ((y1 > lat) !== (y2 > lat) && lng < x1 + (x2 - x1) * (lat - y1) / (y2 - y1)) {
-      inside = !inside
-    }
+    if (lat < Math.min(y1,y2) || lat > Math.max(y1,y2)) continue
+    const cross = (x2-x1)*(lat-y1) - (y2-y1)*(lng-x1)
+    if (cross === 0 && lng >= Math.min(x1,x2) && lng <= Math.max(x1,x2)) return 0
+    // 向东射线只计穿过的边，共享顶点只算一次。
+    if ((y1 > lat) !== (y2 > lat) && (cross > 0) === (y2 > y1)) inside = !inside
   }
-  return inside
+  return inside ? 1 : -1
+}
+
+// 与 PostGIS ST_Covers 一致，外环与内洞的边界都计入，仅排除洞内部。
+function covers({geometry}, lng, lat) {
+  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
+  return polygons.some(([outer,...holes]) =>
+    ringLocation(outer,lng,lat) >= 0 && !holes.some(ring => ringLocation(ring,lng,lat) > 0))
 }
 
 // 仅用于地图选点，已有机位的行政归属沿用目录，不能按简化轮廓自动改写。
 export function regionAt(lng, lat) {
   // 先按遮罩外缘判断。省级轮廓单独简化后有小缝，京津以外的区内点统一归河北。
-  if (!outline.geometry.coordinates.some(([ring]) => inRing(ring, lng, lat))) return null
-  for (const { geometry, properties } of [beijing, tianjin]) {
-    const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
-    for (const [outer, ...holes] of polygons) {
-      if (inRing(outer, lng, lat) && !holes.some(ring => inRing(ring, lng, lat))) return properties.name
-    }
+  if (!Number.isFinite(lng) || !Number.isFinite(lat) || !covers(outline,lng,lat)) return null
+  for (const region of [beijing, tianjin]) {
+    if (covers(region,lng,lat)) return region.properties.name
   }
   return hebei.properties.name
 }

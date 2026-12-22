@@ -17,6 +17,7 @@ if "%RESULT%"=="10" exit /b 0
 set "API_PORT="
 if "%RESULT%"=="0" set "API_PORT=8000"
 if "%RESULT%"=="11" set "API_PORT=8001"
+if "%RESULT%"=="12" set "API_PORT=8002"
 if not defined API_PORT goto failed
 "%PY%" backend\seed.py
 if errorlevel 1 goto failed

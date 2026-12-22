@@ -12,6 +12,8 @@ import { beijing, bestWindow, clock, dateLabel, hour, sunAt } from '../time.js'
 import { directionAt } from '../solar.js'
 import TerrainWindow from './TerrainWindow.vue'
 import MoonWindow from './MoonWindow.vue'
+import ShootingGuide from './ShootingGuide.vue'
+import SiteReview from './SiteReview.vue'
 import { terrainAt } from '../horizon.js'
 
 use([LineChart, GridComponent, TooltipComponent, SVGRenderer])
@@ -188,6 +190,7 @@ watch([() => props.spot, () => props.forecast,
         <span v-if="station.needs_check && source !== 'loading'"> · 核对站位</span>
       </p>
       <p v-if="station.basis === 'dem' && station.needs_check" class="location-warning"><template v-if="Number.isFinite(station.delta_m)">地面估高与档案相差约 {{ Math.round(Math.abs(station.delta_m)) }} 米。</template>日照按地图坐标计算，请核对实际取景位置。</p>
+      <SiteReview :key="'site-' + spot.id" :spot="spot" />
       <p class="coordinates">{{ spot.lng.toFixed(6) }}°E　{{ spot.lat.toFixed(6) }}°N</p>
       <details v-if="glow" class="more nightlight">
         <summary>卫星夜光 · {{ glow.period }}
@@ -198,13 +201,7 @@ watch([() => props.spot, () => props.forecast,
         <p>数值越高，向上发出的光越强。月合成仅供选址参考，不能代表当晚天空亮度或换算为暗夜等级。</p>
         <a href="https://registry.opendata.aws/wb-light-every-night/" target="_blank" rel="noreferrer">数据来源 · World Bank Light Every Night</a>
       </details>
-      <details v-if="!spot.temporary" :key="spot.id" class="more">
-        <summary>机位介绍与拍摄建议</summary>
-        <p>{{ spot.description || '尚未录入机位介绍。' }}</p>
-        <p>抵达难度 {{ spot.difficulty || '未标注' }} · 适合季节 {{ spot.best_seasons || '未标注' }}</p>
-        <p>推荐镜头 {{ spot.recommended_lens || '未标注' }}</p>
-        <p>{{ spot.is_custom ? '难度由创建者填写。' : '内置机位难度沿用系统默认值。' }}季节与镜头为默认参考，未实地核验。</p>
-      </details>
+      <ShootingGuide v-if="!spot.temporary" :key="spot.id" :spot="spot" :ms="ms" :forecast="forecast" />
     </div>
     <slot />
 

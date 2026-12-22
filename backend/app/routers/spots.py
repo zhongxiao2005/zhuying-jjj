@@ -7,7 +7,7 @@ from astral import Observer, sun
 from fastapi import APIRouter, HTTPException, Path, Query
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
-from .. import horizons, nightlights, profiles, spatial, weather
+from .. import field_notes, horizons, nightlights, profiles, spatial, weather
 from ..astro import build_window, ranking_summary
 from ..lunar import build_lunar
 from ..weather import BJ, HOUR
@@ -160,11 +160,31 @@ def preview(point: Preview):
     return {**_window(spot, anchor, result), "region": spot["region"]}
 
 
+def _access(spot):
+    """只用当前坐标的核查资料。站位存疑时，景区难度不能代表抵达拍摄点的难度。"""
+    notes = field_notes.for_spot(spot) or {}
+    scores = {"轻松": 90, "中等": 60, "硬核": 30}
+    if notes.get("site_review"):
+        difficulty, basis = "未知", "unknown"
+    elif guide := notes.get("guide"):
+        difficulty, basis = guide["difficulty"], "guide"
+    elif spot.get("difficulty") in scores:
+        difficulty = spot["difficulty"]
+        basis = "custom" if spot.get("is_custom") else "archive"
+    else:
+        difficulty, basis = "未知", "unknown"
+    return {"difficulty": difficulty, "basis": basis, "score": scores.get(difficulty)}
+
+
 # 固定路径必须注册在 /{spot_id} 前面。
 @router.get("/compare", summary="在同一个北京时间整点对比 2 至 3 个机位")
 def compare(ids: str = Query(max_length=50, description="例如 1,2,3"), at: datetime | None = None,
             start: datetime | None = None):
-    """start 与详情的 at 同为时间轴起点。at 选择其后 48 小时内的整点，省略时取起点。"""
+    """start 与详情的 at 同为时间轴起点。at 选择其后 48 小时内的整点，省略时取起点。
+
+    access 标明抵达难度、依据及分值。站位存疑或难度未知时，access.score 与 metrics[4]
+    均为 null。分值仅反映难度，不能据此认定当日开放。
+    """
     parts = [i.strip() for i in ids.split(",")]
     if (len(parts) not in (2, 3) or not all(i.isdecimal() and 0 < int(i) <= 2147483647 for i in parts)
             or len(set(map(int, parts))) != len(parts)):
@@ -187,12 +207,12 @@ def compare(ids: str = Query(max_length=50, description="例如 1,2,3"), at: dat
         profile = horizons.get_horizon(spot) if spot["is_custom"] is False else None
         station = horizons.station(spot, profile)
         row = build_window(spot, [hours[index]], profile=profile)["hourly"][0]
+        access = _access(spot)
         metrics = [(10 - spot["bortle_level"]) / 9 * 100, 100 - row["cloud_cover"],
-                   max(0, min(100, station["elevation_m"] / 30)), row["score"],
-                   {"轻松": 90, "中等": 60, "硬核": 30}.get(spot["difficulty"], 60)]
+                   max(0, min(100, station["elevation_m"] / 30)), row["score"]]
         return {"id": spot["id"], "name": spot["name"], "source": source, "station": station,
                 "is_fallback": source in ("stale", "sample"), "fetched_at": meta["fetched_at"],
-                "metrics": [round(n, 1) for n in metrics],
+                "access": access, "metrics": [round(n, 1) for n in metrics] + [access["score"]],
                 "score_day": row["score_day"], "score_night": row["score_night"]}
 
     # 不把最多三个外部气象请求串行累加。map 按用户选择的顺序返回。

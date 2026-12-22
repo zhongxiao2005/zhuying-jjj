@@ -6,6 +6,7 @@ from math import cos, floor, tau
 from astral import Observer, moon, sun
 
 from .horizons import get_horizon, visibility_at
+from .lunar import lunar_direction
 from .planning_time import BEIJING
 
 HOUR = timedelta(hours=1)
@@ -15,7 +16,7 @@ SCORE_VERSION = "v6.0"
 SCORE_EXPLANATION = (
     "评分是拍摄条件参考。基础分扣除降水和阵风影响，星空另扣可见月光影响，再乘光照系数并四舍五入。"
     "日景系数在太阳高度 −12° 至 −6° 间由 0% 升至 100%，星空系数在 −18° 至 −6° 间由 100% 降至 0%。"
-    "月亮高于地平线时按月面照明最多扣 10 分。小时降水量每毫米扣 12 分，降水概率每个百分点扣 0.12 分，"
+    "月心经站心视差修正后高于地平线时按月面照明最多扣 10 分。小时降水量每毫米扣 12 分，降水概率每个百分点扣 0.12 分，"
     "两者取较高值，最多扣 30 分。阵风超过 30 km/h 的部分每 2 km/h 扣 1 分，最多扣 20 分。缺测项不扣分。"
     "逐小时分按整点计算，推荐分按每小时与实际拍摄时段交集的中点计算。"
 )
@@ -216,7 +217,7 @@ def _best_windows(hours: list, periods: dict, anchor: datetime | None, observer:
                 # 例如日出 07:38，07:00 的太阳位置不能代表 07:38–08:00 的取景条件。
                 middle = (left + (right - left) / 2).astimezone(UTC)
                 solar = sun.elevation(observer, middle)
-                lunar = moon.elevation(observer, middle) if stars else 0
+                lunar = lunar_direction(observer, middle)[1] if stars else 0
                 day, night, _ = _adjusted_scores(row, bortle, solar, lunar, row["moon_illumination"])
                 score = night if stars else day
                 if candidates and candidates[-1][1:] == (left, score):
@@ -284,12 +285,13 @@ def _trip_details(slot, observer, profile, *, night=False, visible=False):
         if visible or rendered["status"] != terrain["status"]:
             terrain = rendered
             azimuth, elevation = track
+    moon_azimuth, moon_elevation = lunar_direction(observer, utc)
     slot.update(
         midpoint=middle.isoformat(),
         sun_azimuth=azimuth if visible else round(azimuth, 2),
         sun_elevation=elevation if visible else round(elevation, 2),
-        moon_azimuth=round(moon.azimuth(observer, utc), 2),
-        moon_elevation=round(moon.elevation(observer, utc), 2),
+        moon_azimuth=round(moon_azimuth, 2) % 360,
+        moon_elevation=round(moon_elevation, 2),
         moon_illumination=_moon_info(middle.date())["illumination"],
         terrain_status=terrain["status"] if terrain else (None if night else "unknown"),
         terrain_blocked=terrain["blocked"] if terrain else None,
@@ -335,10 +337,11 @@ def _observer(spot, profile):
 def _hour_scores(observer, utc, weather, bortle, illumination):
     """榜单与详情复用同一套整点评分和精度。Astral 月球位置需要传入 UTC。"""
     solar = round(sun.elevation(observer, utc), 2)
-    lunar = round(moon.elevation(observer, utc), 2)
+    moon_azimuth, lunar = lunar_direction(observer, utc)
     day, night, factors = _adjusted_scores(weather, bortle, solar, lunar, illumination)
     return {
-        "sun_elevation": solar, "moon_elevation": lunar, "moon_illumination": illumination,
+        "sun_elevation": solar, "moon_azimuth": round(moon_azimuth, 2) % 360,
+        "moon_elevation": round(lunar, 2), "moon_illumination": illumination,
         "score_day": day, "score_night": night, "score_factors": factors,
     }
 
@@ -390,7 +393,6 @@ def build_window(spot: dict, hourly: list[dict], anchor: datetime | None = None,
             **weather, **scores,
             "time": instant.isoformat(),
             "sun_azimuth": round(sun.azimuth(observer, utc), 2),
-            "moon_azimuth": round(moon.azimuth(observer, utc), 2),
             "score": score,
             "rating": _rating(score),
         }

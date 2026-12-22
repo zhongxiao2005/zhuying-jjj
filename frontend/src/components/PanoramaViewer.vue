@@ -2,16 +2,17 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowLeft, Minus, Plus, RotateCcw, View } from '@lucide/vue'
 import { panoramaFor } from '../preview/panoramas.js'
+import { hasPhoto } from '../preview/photos.js'
 import { panoramaRenderer } from '../preview/panoramaRenderer.js'
 
 const props = defineProps({ spot:Object, spots:Array })
-const emit = defineEmits(['close','select','directory'])
+const emit = defineEmits(['close','select','directory','album'])
 const dialog = ref(null), canvas = ref(null)
 const photo = computed(() => panoramaFor(props.spot))
 const ready = ref(false), error = ref(''), contextLost = ref(false)
 const yaw = ref(0), pitch = ref(0), zoom = ref(1)
 const wrap = angle => (angle % 360 + 360) % 360
-const initial = computed(() => wrap((photo.value.u - 0.5) * 360))
+const initial = computed(() => wrap(((photo.value.u ?? 0.5) - 0.5) * 360))
 const heading = computed(() => {
   const north = photo.value.heading
   const angle = north == null ? yaw.value - initial.value : yaw.value + north
@@ -152,6 +153,7 @@ onBeforeUnmount(() => {
       <button v-if="error" class="btn" @click="load">重新加载</button>
     </div>
     <footer>
+      <button v-if="hasPhoto(spot)" class="glass photos" @click="emit('album')">查看本机位照片</button>
       <div class="glass tools">
         <span>{{ heading }}</span>
         <button aria-label="全景缩小" :disabled="zoom<=0.75" @click="magnify(1/1.25)"><Minus /></button>
@@ -162,7 +164,7 @@ onBeforeUnmount(() => {
       <p v-if="typeof spot.id === 'string'">独立全景 · 位置由原作者标注，能否抵达请另行核实</p>
       <p><span class="tips">拖动环视 · 滚轮或双指变焦 · </span>原地实拍 · 不随时间轴变化</p>
       <p v-if="photo.source">
-        {{ photo.date }} · <a :href="photo.source" target="_blank" rel="noopener noreferrer">{{ photo.author }}</a>
+        {{ photo.date || '拍摄日期未知' }} · <a :href="photo.source" target="_blank" rel="noopener noreferrer">{{ photo.author }}</a>
         · <a :href="photo.licenseUrl" target="_blank" rel="noopener noreferrer">{{ photo.license }}</a>
       </p>
       <p v-else>本地全景 · 仅当前页面可见</p>
@@ -190,6 +192,7 @@ header .glass,.tools { display:flex; align-items:center; gap:6px; padding:6px 12
 option { background:#101a28; color:white }
 footer { bottom:0; flex-direction:column; padding:60px 8px max(14px,env(safe-area-inset-bottom)); background:linear-gradient(transparent,#030810cc) }
 .tools { margin-bottom:9px; gap:4px; padding:4px 8px }
+.photos { pointer-events:auto; margin-bottom:8px; padding:7px 12px; border-radius:8px; color:var(--gold) }
 .tools span { font-size:13px; min-width:96px; padding-left:5px }
 .tools button { width:38px; height:36px; display:grid; place-items:center }
 .tools b { text-align:center; min-width:48px; color:var(--gold) }

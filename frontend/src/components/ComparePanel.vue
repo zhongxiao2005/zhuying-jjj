@@ -8,6 +8,7 @@ import { SVGRenderer } from 'echarts/renderers'
 import { request } from '../api.js'
 import { isFresh, sourceLabel, weatherAt } from '../forecast.js'
 import { radarElevation, stationOf } from '../station.js'
+import { accessFor, siteReview } from '../preview/fieldNotes.js'
 import { beijing, hour } from '../time.js'
 
 use([RadarChart, RadarComponent, SVGRenderer])
@@ -23,6 +24,7 @@ const props = defineProps({
 const emit = defineEmits(['toggle', 'close'])
 const colors = ['#ffb541', '#54c7ff', '#67e2b9']
 const basisLabel = { dem: '地面估高', custom: '手填', archive: '档案回退', unknown: '缺测' }
+const accessBasis = {guide:'攻略',custom:'自填',archive:'档案'}
 const metres = value => Number.isFinite(value) ? value + ' m' : '—'
 function checkLabel({ basis, delta_m }) {
   if (basis === 'archive') return '缺少地面估高，待核对'
@@ -76,11 +78,12 @@ const columns = computed(() => props.selected.map((spot, index) => {
   const color = colors[index]
   const forecast = props.forecasts.get(spot.id)
   const station = stationOf(spot, forecast)
+  const info = { spot, station, color, review:siteReview(spot), access:accessFor(spot) }
   const weather = weatherAt(spot, props.ms, forecast)
   const demo = forecast?.source === 'sample' && props.showDemo
   if ((!isFresh(forecast) && !demo) || !forecast?.hours?.has(Math.floor(props.ms/hour)*hour)) {
     const source = forecast?.source ?? 'offline'
-    return { spot, station, color, weather: { source, cloud:source === 'stale' ? weather.cloud : null } }
+    return { ...info, weather: { source, cloud:source === 'stale' ? weather.cloud : null } }
   }
   const result = comparison.value?.query === query.value && comparison.value.items?.get(spot.id)
   // 请求途中可能发生预报更新或降级。始终以页面已显示的同批逐小时数据为准。
@@ -89,13 +92,18 @@ const columns = computed(() => props.selected.map((spot, index) => {
       && result.score_day === weather.day && result.score_night === weather.night
       && result.metrics[3] === weather.score && Math.abs(result.metrics[1] + weather.cloud - 100) < 0.051
   const score = weather.score ?? (spot.themes?.includes('星空') ? weather.night : weather.day)
-  const access = { 轻松: 90, 中等: 60, 硬核: 30 }[spot.difficulty] ?? 60
+  // 目录与对比接口若处于不同的审核版本，不借用旧分数补齐。
+  if (result?.access && result.access.score !== info.access.score) {
+    info.access = {difficulty:'未知',basis:'unknown',score:null}
+  }
   // 旧版对比接口以档案海拔计算第三轴。统一从表格的分析海拔取值，不改动接口缓存。
   const values = matches ? [...result.metrics]
-    : [(10 - spot.bortle) / 9 * 100, 100 - weather.cloud, null, score, access]
+    : [(10 - spot.bortle) / 9 * 100, 100 - weather.cloud, null, score]
   values[2] = radarElevation(station)
-  return { spot, station, weather, values, color, mismatch: !!result && !matches }
+  values[4] = info.access.score
+  return { ...info, weather, values, mismatch: !!result && !matches }
 }))
+const includeAccess = computed(() => columns.value.every(c => c.access.score != null))
 const sources = computed(() => new Set(columns.value.map(c => sourceType(c.weather.source))))
 const warning = computed(() => {
   if (sources.value.has('loading')) return '正在读取预报，暂不合并绘制雷达图。'
@@ -117,29 +125,28 @@ const radar = ref(null)
 watch(radar, (element, _, onCleanup) => {
   if (!element) return
   const chart = init(element, null, { renderer: 'svg' })
-  chart.setOption({
-    animation: false,
-    radar: {
-      indicator: ['暗夜纯净度', '晴朗度', '海拔', '出片指数', '抵达友好度']
-        .map(name => ({ name, max: 100 })),
-      center: ['50%', '52%'], radius: '66%', axisNameGap: 8, splitNumber: 5,
-      axisName: { color: '#c4cfdb', fontSize: 11 },
-      splitArea: { areaStyle: { color: ['#ffffff04', '#ffffff09'] } },
-      splitLine: { lineStyle: { color: '#ffffff22' } },
-      axisLine: { lineStyle: { color: '#ffffff2d' } },
-    },
-  })
   const stop = watch(columns, items => {
     if (items.some(item => item.values?.[2] == null)) return
+    const axes = ['暗夜纯净度', '晴朗度', '海拔', '出片指数']
+    if (includeAccess.value) axes.push('抵达友好度')
     chart.setOption({
+      animation:false,
+      radar: {
+        indicator: axes.map(name => ({ name, max: 100 })),
+        center: ['50%', '52%'], radius: '66%', axisNameGap: 8, splitNumber: 5,
+        axisName: { color: '#c4cfdb', fontSize: 11 },
+        splitArea: { areaStyle: { color: ['#ffffff04', '#ffffff09'] } },
+        splitLine: { lineStyle: { color: '#ffffff22' } },
+        axisLine: { lineStyle: { color: '#ffffff2d' } },
+      },
       series: [{
         type: 'radar', symbol: 'circle', symbolSize: 4, silent: true,
         lineStyle: { width: 1.8 }, areaStyle: { opacity: 0.12 },
         data: items.map(item => ({
-          name: item.spot.name, value: item.values, itemStyle: { color: item.color },
+          name: item.spot.name, value: item.values.slice(0,axes.length), itemStyle: { color: item.color },
         })),
       }],
-    })
+    }, {notMerge:true})
   }, { immediate: true })
   const observer = new ResizeObserver(() => chart.resize())
   observer.observe(element)
@@ -225,12 +232,23 @@ watch(radar, (element, _, onCleanup) => {
               <small v-if="c.station.needs_check" class="check">{{ checkLabel(c.station) }}</small>
             </td>
           </tr>
-          <tr><th scope="row">抵达难度</th><td v-for="c in columns" :key="c.spot.id">{{ c.spot.difficulty ?? '中等' }}{{ c.spot.is_custom ? '' : '（默认）' }}</td></tr>
+          <tr><th scope="row">抵达难度</th><td v-for="c in columns" :key="c.spot.id">
+            {{ c.access.difficulty }}<small v-if="accessBasis[c.access.basis]" class="basis">{{ accessBasis[c.access.basis] }}</small>
+          </td></tr>
+          <tr v-if="columns.some(c => c.review)" class="review-row"><th scope="row">站位与通行</th>
+            <td v-for="c in columns" :key="c.spot.id">
+              <template v-if="c.review">
+                <span class="check">站位{{ c.review.status }}</span>
+                {{ c.review.access_note }}<small class="basis">{{ c.review.checked }} 查证</small>
+              </template>
+              <template v-else>暂无核查资料</template>
+            </td>
+          </tr>
           <tr><th scope="row">预报来源</th><td v-for="c in columns" :key="c.spot.id">{{ c.weather.source === 'loading' ? '正在读取' : c.values || c.weather.source === 'stale' ? sourceLabel(c.weather.source) : '暂无预报' }}</td></tr>
         </tbody>
       </table>
       <p class="note">雷达图取分析海拔，0–3000 米对应 0–100 分。海拔资料未经实地核验。</p>
-      <p class="note">星空题材取星空分，其余取日景分。抵达友好度按轻松、中等、硬核分别记 90、60、30 分。</p>
+      <p class="note">星空题材取星空分，其余取日景分。<template v-if="!includeAccess">部分机位抵达难度未知，对比不计抵达友好度。</template><template v-else>抵达友好度按轻松、中等、硬核分别记 90、60、30 分。</template>开放情况请查当日公告。</p>
     </template>
   </section>
 </template>
@@ -285,6 +303,7 @@ th { font-size: 12px; font-weight: 400; }
 th:first-child { text-align: left; width: 19%; }
 .basis, .check { display: block; line-height: 1.45; font-size: 11px; color: var(--muted); }
 .check { color: var(--gold); }
+.review-row td { vertical-align:top; text-align:left; font-size:12px; line-height:1.5; overflow-wrap:anywhere; padding-inline:4px }
 tbody tr:nth-child(-n+2) td { font-weight: 600; }
 .chosen {
   justify-content: center;

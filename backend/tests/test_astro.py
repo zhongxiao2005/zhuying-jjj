@@ -4,8 +4,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from astral import Observer, moon, sun
+from test_lunar import reference_height
 
-from app.astro import BEIJING, _adjusted_scores, _rating, _scores, build_window
+from app.astro import BEIJING, _adjusted_scores, _rating, _scores, build_window, ranking_summary
 
 
 SPOT = dict(id=1, lng=115.50, lat=39.98, elevation=2303, bortle_level=3, themes=["日出", "星空"])
@@ -51,9 +52,21 @@ def test_local_days_and_moon_position():
         assert row["rating"] and row["reason"]
     first = result["hourly"][0]
     utc = datetime.fromisoformat(first["time"]).astimezone(UTC)
-    assert first["moon_elevation"] == pytest.approx(moon.elevation(Observer(39.98, 115.50), utc), abs=0.01)
+    assert first["moon_elevation"] == pytest.approx(reference_height(Observer(39.98, 115.50), utc), abs=0.01)
     for key in ("score", "score_day", "score_night", "rating", "reason"):
         assert result[key] == first[key]
+
+
+def test_station_parallax_removes_moon_penalty_in_both_detail_and_ranking():
+    spot = {**SPOT, "lng": 116.462, "lat": 39.909, "elevation": 120, "is_custom": True}
+    hourly = forecast(1, "2026-02-25T02:00:00+08:00")
+    first = datetime.fromisoformat(hourly[0]["time"])
+    assert moon.elevation(Observer(spot["lat"], spot["lng"]), first.astimezone(UTC)) > 0
+    row = build_window(spot, hourly)["hourly"][0]
+    assert row["moon_elevation"] == -0.52 and row["moon_illumination"] > 0.5
+    assert row["score_factors"]["moon_penalty"] == 0
+    assert row["score_night"] == _scores(WEATHER, 3, 0)[1]
+    assert ranking_summary(spot, hourly, first)["night"] == [row["score_night"]]
 
 
 def test_solar_windows_and_altitude():

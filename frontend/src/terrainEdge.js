@@ -40,7 +40,7 @@ function cutout() {
 }
 
 function sides() {
-  let wall, matrix, unit, floor, limit, map, dirty = true
+  let wall, matrix, unit, floor, limit, map, dirty = true, built = false
   const refresh = e => { if (!e.orbit) dirty = true }
   const onTile = e => { if (e.sourceId === map.getTerrain()?.source) dirty = true }
   const ring = rim[0]
@@ -68,6 +68,7 @@ function sides() {
       vertex(j,-1,shade)
     }
     wall.upload(vertices, 4)
+    built = true
     dirty = false
   }
   return {
@@ -104,7 +105,8 @@ function sides() {
       const z = map.getZoom()
       const terrain = map.getTerrain()
       if (!terrain || z >= 13 || map.getPitch() < 1) return
-      if (dirty && z < 10) rebuild()
+      // 拖动和缩放中复用上一帧的地形侧壁，停止后按最新瓦片集中采样。
+      if (dirty && z < 10 && (!built || !map.isMoving())) rebuild()
       const meters = MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits()
       const setView = () => {
         gl.uniformMatrix4fv(matrix, false, defaultProjectionData.mainMatrix)

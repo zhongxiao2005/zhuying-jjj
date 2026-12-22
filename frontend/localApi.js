@@ -1,4 +1,5 @@
 import { get, request } from 'node:http'
+import api from '../api-version.json' with { type:'json' }
 
 // 与 scripts/backend.py 一致。只读回环地址，拒绝重定向和过大的响应（含分块传输）。
 function healthBody(port) {
@@ -35,18 +36,21 @@ async function probe(port) {
     if (!Object.hasOwn(data, 'version')) return 'legacy'
     if (typeof data.version === 'string' && /^\d+\.\d+\.\d+$/.test(data.version)) {
       const major = Number(data.version.split('.')[0])
-      if (major === 1) return 'legacy'
-      if (major >= 8) return { port, body }
+      // 与启动器共用最低接口版本。旧版不接收坐标和表单。
+      if (major === 1 || (major >= 8 && major < api.major)) return 'legacy'
+      if (major >= api.major) return { port, body }
     }
   } catch { /* 数据库或接口未就绪，下一次访问重新判断。 */ }
   return null
 }
 
-async function resolveBackend(normal, preview) {
-  const primary = await probe(normal)
-  if (primary !== 'legacy') return primary
-  const secondary = await probe(preview)
-  return secondary === 'legacy' ? null : secondary
+async function resolveBackend(ports) {
+  for (const port of ports) {
+    const result = await probe(port)
+    // 只有确认是本项目旧版才检查下一端口。未知身份或服务故障时停止。
+    if (result !== 'legacy') return result
+  }
+  return null
 }
 
 function fail(res, status, detail) {
@@ -57,7 +61,8 @@ function fail(res, status, detail) {
 }
 
 // 仅同时到达的只读请求共用尚未结束的探测。写请求各自验证，成功和失败均不跨批缓存。
-export function localApi(normal = 8000, preview = 8001) {
+export function localApi(...ports) {
+  if (!ports.length) ports = [8000, 8001, 8002]
   let checking
   return async (req, res, next) => {
     if (!req.url?.startsWith('/api/')) return next()
@@ -68,8 +73,8 @@ export function localApi(normal = 8000, preview = 8001) {
     }
     if (!['GET','HEAD','POST','PUT','DELETE'].includes(req.method)) return fail(res,405,'不支持的操作')
     const readOnly = req.method === 'GET' || req.method === 'HEAD'
-    if (readOnly) checking ??= resolveBackend(normal,preview).finally(() => { checking = null })
-    const backend = await (readOnly ? checking : resolveBackend(normal,preview))
+    if (readOnly) checking ??= resolveBackend(ports).finally(() => { checking = null })
+    const backend = await (readOnly ? checking : resolveBackend(ports))
     if (res.destroyed) return
     if (!backend) return fail(res,503,'本机新版接口暂不可用，请运行 start.bat 后重连机位库。')
     const { port, body } = backend

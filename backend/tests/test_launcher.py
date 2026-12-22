@@ -18,13 +18,13 @@ spec = spec_from_file_location("webgis_launcher", ROOT / "scripts/backend.py")
 launcher = module_from_spec(spec)
 spec.loader.exec_module(launcher)
 HEALTH = {"service": "zhuying", "status": "ok"}
-CURRENT = {**HEALTH, "version": "8.0.0"}
+CURRENT = {**HEALTH, "version": f"{launcher.API_MAJOR}.0.0"}
 
 
 @pytest.mark.parametrize(("info", "expected"), [
     (HEALTH, "legacy"), ({**HEALTH, "version": "1.0.0"}, "legacy"),
-    (CURRENT, "ready"), ({**HEALTH, "version": "10.2.3"}, "ready"),
-    ({**HEALTH, "version": "7.0.0"}, "unknown"), ({**HEALTH, "version": None}, "unknown"),
+    (CURRENT, "ready"), ({**HEALTH, "version": f"{launcher.API_MAJOR + 1}.2.3"}, "ready"),
+    ({**HEALTH, "version": "0.9.1"}, "unknown"), ({**HEALTH, "version": None}, "unknown"),
     ({**HEALTH, "version": "8"}, "unknown"), ({**HEALTH, "version": ""}, "unknown"),
     ({**HEALTH, "version": "8x"}, "unknown"), ({**HEALTH, "version": 8}, "unknown"),
     ({**CURRENT, "service": "other"}, "unknown"), ({**CURRENT, "status": "failed"}, "unknown"),
@@ -34,19 +34,27 @@ def test_api_identity(info, expected):
     assert launcher.identify(info) == expected
 
 
+@pytest.mark.parametrize("major", range(2, launcher.API_MAJOR))
+def test_older_version_compatibility(major):
+    info = {**HEALTH, "version": f"{major}.2.3"}
+    assert launcher.identify(info) == ("legacy" if major >= 8 else "unknown")
+
+
 @pytest.mark.parametrize(("statuses", "code"), [
     (["free"], 0), (["ready"], 10), (["unknown"], 1),
     (["legacy", "free"], 11), (["legacy", "ready"], 10),
-    (["legacy", "unknown"], 1), (["legacy", "legacy"], 1),
+    (["legacy", "unknown"], 1), (["legacy", "legacy", "ready"], 10),
+    (["legacy", "legacy", "free"], 12), (["legacy", "legacy", "legacy"], 1),
+    (["legacy", "legacy", "unknown"], 1),
 ])
-def test_only_v1_checks_secondary_and_only_free_port_installs(monkeypatch, statuses, code):
+def test_only_known_legacy_checks_secondary_and_only_free_port_installs(monkeypatch, statuses, code):
     probe = Mock(side_effect=statuses)
     install = Mock()
     monkeypatch.setattr(launcher, "probe", probe)
     monkeypatch.setattr(launcher, "dependencies", install)
     assert launcher.check() == code
-    assert probe.call_args_list == [call(8000), call(8001)][:len(statuses)]
-    assert install.call_count == int(code in (0, 11))
+    assert probe.call_args_list == [call(8000), call(8001), call(8002)][:len(statuses)]
+    assert install.call_count == int(code in (0, 11, 12))
 
 
 def test_wait_tracks_selected_port_and_times_out(monkeypatch):
@@ -93,13 +101,14 @@ def local_site():
 def test_real_health_probe_only_gets_local_health():
     with local_site() as (port, pages, seen):
         for status, body, expected in [
-            (200, HEALTH, "legacy"), (200, CURRENT, "ready"), (302, "", "unknown"),
+            (200, HEALTH, "legacy"), (200, {**HEALTH, "version": f"{launcher.API_MAJOR - 1}.9.9"}, "legacy"),
+            (200, CURRENT, "ready"), (302, "", "unknown"),
             (503, CURRENT, "unknown"), (200, "not json", "unknown"),
             (200, json.dumps(CURRENT) + " " * 4096, "unknown"),
         ]:
             pages["/api/health"] = status, body
             assert launcher.probe(port) == expected
-        assert seen == ["/api/health"] * 6
+        assert seen == ["/api/health"] * 7
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="需要 Node.js")
@@ -125,6 +134,7 @@ def test_frontend_wait_verifies_title_and_proxy_without_opening_browser():
         assert run("check") == 10
         for status, body, code in [
             (200, CURRENT, 0), (200, HEALTH, 1), (200, {**CURRENT, "service": "other"}, 1),
+            (200, {**CURRENT, "version": f"{launcher.API_MAJOR - 1}.9.9"}, 1),
             (200, {**CURRENT, "version": "7.0.0"}, 1), (200, {**CURRENT, "status": "bad"}, 1),
             (201, CURRENT, 1), (302, "", 1), (503, "unknown", 1),
             (200, json.dumps(CURRENT) + " " * 4096, 1),
@@ -145,7 +155,7 @@ def test_frontend_wait_verifies_title_and_proxy_without_opening_browser():
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows 批处理")
-@pytest.mark.parametrize(("backend", "expected_port"), [(0, "8000"), (11, "8001"), (10, None), (1, None)])
+@pytest.mark.parametrize(("backend", "expected_port"), [(0, "8000"), (11, "8001"), (12, "8002"), (10, None), (1, None)])
 @pytest.mark.parametrize("frontend", [0, 10])
 def test_windows_double_click_isolated(tmp_path, backend, frontend, expected_port):
     # 只用临时目录内的替身。把启动外部进程的命令替换为回显，禁止数据库、依赖安装和浏览器。

@@ -1,26 +1,27 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { Download, Maximize2, ImagePlus, X } from '@lucide/vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { Download, Maximize2, X } from '@lucide/vue'
 import { beijing, clock, dateLabel } from '../time.js'
 import { isFresh, weatherAt } from '../forecast.js'
 import { sunlight, directionAt } from '../solar.js'
 import { terrainAt } from '../horizon.js'
-import { references, localPhotos, photoLocation } from '../preview/photos.js'
+import { activePhoto } from '../preview/photos.js'
 import { hasPanorama } from '../preview/panoramas.js'
+import PhotoPicker from './PhotoPicker.vue'
 
 const props = defineProps({ spot:Object, ms:Number, forecast:Object, showDemo:Boolean })
 const expanded = defineModel('expanded',{default:false})
-const thumb = ref(null), large = ref(null), chooser = ref(null)
+const thumb = ref(null), large = ref(null)
 const original = ref(false), crop = ref(1), error = ref(false)
 const frame = ref(null), revision = ref(0)
-const file = shallowRef(null)
-const photo = computed(() => file.value ? null : references.get(props.spot.id))
-const hasImage = computed(() => Boolean(file.value || photo.value))
+const photo = computed(() => activePhoto(props.spot))
+const hasImage = computed(() => !!photo.value)
 const ready = computed(() => frame.value?.id === revision.value)
 const timeText = computed(() => dateLabel(props.ms)+' '+clock(props.ms))
 const scope = computed(() => {
-  if (file.value) return '本地实拍 · 位置和朝向由你核对'
-  return photo.value?.scope + ' · ' + photoLocation(props.spot.id)
+  const p = photo.value
+  if (!p) return ''
+  return p.scope + ' · ' + p.locationLabel + (p.relation && p.relation !== '同站位' ? ' · 未确认同一机位' : '')
 })
 const caption = computed(() => original.value ? '实拍原片' : '实拍底片 · 时刻模拟')
 const cloudSource = computed(() => {
@@ -50,7 +51,7 @@ function receive({data}) {
     if (bitmap) {
       paint(thumb.value,bitmap)
       paint(large.value,bitmap)
-      frame.value = info
+      frame.value = {...info, wide:bitmap.width > bitmap.height * 2}
     }
   }
   bitmap?.close()
@@ -71,45 +72,43 @@ function redraw() {
   if (cloudSource.value === '未计入云量') weather.cloud = 0
   if (!(directionAt('moon', props.ms, props.forecast)?.elevation > 0)) weather.moon = 0
   const {id: spotId, lng, lat} = props.spot
-  const fallbackDEM = photo.value && ['offline','sample'].includes(props.forecast?.source) && !props.forecast.terrain
+  const fallbackDEM = !photo.value.file && ['offline','sample'].includes(props.forecast?.source) && !props.forecast.terrain
   pending = {
     id, spot: { id: spotId, lng, lat }, terrain: terrainAt(props.ms, props.forecast),
     fallbackDEM: !!fallbackDEM,
     sun: sunlight(props.spot, props.ms, props.forecast),
     weather,
-    sourceKey:sequence + '/' + !!fallbackDEM, file:file.value, original:original.value, crop:crop.value, w:expanded.value?1440:570,
+    sourceKey:sequence + '/' + !!fallbackDEM, file:photo.value.file, src:photo.value.src,
+    original:original.value, crop:crop.value, w:expanded.value?1440:570,
   }
   cancelAnimationFrame(raf)
   raf = requestAnimationFrame(send)
 }
-function reset() {
+function stop() {
+  cancelAnimationFrame(raf)
+  pending=null
+  busy=0
+  worker?.terminate()
+  worker=null
+}
+function reset([spot],[previous]) {
+  // 换图立即终止旧解码。最后一张自选被移除时也必须释放 worker 中的大图。
+  stop()
   ++sequence
   frame.value=null
   error.value=false
-  file.value=localPhotos.get(props.spot.id) ?? null
-  original.value=false
-  crop.value=1
+  if (spot !== previous) {
+    original.value=false
+    crop.value=1
+  }
   if (!hasImage.value) expanded.value=false
   for (const canvas of [thumb.value,large.value]) if (canvas) canvas.width=canvas.width
   redraw()
 }
-watch(() => props.spot, reset, {immediate:true})
+watch([() => props.spot, () => photo.value?.src, () => photo.value?.file], reset, {immediate:true})
 watch([() => props.ms,() => props.forecast,cloudSource,original,crop,expanded], redraw, {flush:'post'})
 watch(expanded, open => { if(open) paint(large.value, thumb.value) },{flush:'post'})
-onBeforeUnmount(()=>{cancelAnimationFrame(raf);worker?.terminate()})
-
-function choose(event) {
-  const selected = event.target.files?.[0]
-  if (selected) {
-    localPhotos.set(props.spot.id,selected)
-    reset()
-  }
-  event.target.value=''
-}
-function restore() {
-  localPhotos.delete(props.spot.id)
-  reset()
-}
+onBeforeUnmount(stop)
 function save() {
   if (!ready.value) return
   const meta = photo.value
@@ -117,10 +116,10 @@ function save() {
     props.spot.name + ' · ' + caption.value + (original.value ? '' : ' · ' + beijing(props.ms).slice(0,16).replace('T',' ')+' 北京时间'),
     scope.value + ' · ' + (original.value ? '原片色彩' : '模拟曝光与色温，' + cloudSource.value) + ' · 裁切 '+crop.value+'×',
   ]
-  if (meta) lines.push(meta.title+' / '+meta.author+' / '+meta.date, decodeURI(meta.url),
+  if (!meta.file) lines.push(meta.title+' / '+meta.author+' / '+(meta.date || '拍摄日期未知'), meta.url,
     '来源及改编许可 '+meta.license+' · '+meta.licenseUrl)
   const img=large.value, out=document.createElement('canvas')
-  out.width=Math.max(1080,img.width)
+  out.width=Math.min(Math.max(1080,img.width),Math.max(1,Math.floor(2400*img.width/img.height)))
   const h=Math.round(img.height*out.width/img.width)
   out.height=h+lines.length*27+26
   const ctx=out.getContext('2d')
@@ -139,27 +138,27 @@ function save() {
 
 <template>
   <div class="photo">
-    <input hidden ref="chooser" type="file" accept="image/jpeg,image/png,image/webp" @change="choose">
-    <button v-if="hasImage && !error" class="thumbnail" aria-label="放大实拍取景" @click="expanded=true">
-      <canvas ref="thumb" width="540" height="304"></canvas>
+    <button v-if="hasImage" v-show="!error" class="thumbnail" aria-label="放大实拍取景" @click="expanded=true">
+      <canvas ref="thumb" :class="{wide:frame?.wide}" width="540" height="304"></canvas>
       <span>{{ frame ? caption : '读取实拍中' }} <Maximize2 /></span>
     </button>
-    <p v-else-if="error || !hasPanorama(spot)">{{ error ? '照片读取失败，请重新选择' : '该位置暂无已核实的地面实拍' }}</p>
-    <div class="row source">
-      <span v-if="photo">{{ photo.date }} · {{ photoLocation(spot.id) }}</span>
-      <button v-else-if="file" @click="restore">移除自选照片</button>
-      <span v-else>{{ hasPanorama(spot) ? '单张照片 · 时刻模拟' : '仅保留在当前页面' }}</span>
-      <button @click="chooser.click()"><ImagePlus />选本地照片</button>
+    <p v-if="error || (!hasImage && !hasPanorama(spot))">{{ error ? '照片读取失败，请重新选择' : '该位置暂无已核实的地面实拍' }}</p>
+    <div v-if="photo" class="source">
+      <span v-if="!photo.file">{{ photo.date || '拍摄日期未知' }} · {{ photo.locationLabel }}{{ photo.relation && photo.relation !== '同站位' ? ' · 未确认同一机位' : '' }}</span>
+      <span v-else>自选照片 · 仅本页可见</span>
     </div>
+    <PhotoPicker v-if="!expanded" :spot="spot" />
   </div>
   <Teleport to="body">
     <section v-if="expanded && hasImage" class="glass viewfinder" aria-label="实拍取景">
       <div class="row title">
-        <strong>{{ spot.name }}</strong><span>{{ original ? (photo?.date || '本地原片') : timeText }}</span>
+        <strong>{{ spot.name }}</strong><span>{{ original ? (photo.file ? '本地原片' : photo.date || '拍摄日期未知') : timeText }}</span>
         <button :disabled="!ready" @click="save"><Download />保存</button>
         <button aria-label="收起实拍取景" @click="expanded=false"><X /></button>
       </div>
       <canvas ref="large" aria-label="实拍取景画面"></canvas>
+      <PhotoPicker :spot="spot" controls-only />
+      <p v-if="error" role="alert">照片读取失败，请选择其他照片。</p>
       <div class="controls">
         <button :aria-pressed="!original" @click="original=false">时刻模拟</button>
         <button :aria-pressed="original" @click="original=true">实拍原片</button>
@@ -170,8 +169,11 @@ function save() {
         <span v-if="frame.blocked != null"> · {{ frame.blocked ? '预计山体遮日' : '未发现山体遮日' }}</span>
       </p>
       <p>{{ scope }}</p>
-      <small v-if="photo">
-        <a :href="photo.url" :title="photo.title" target="_blank" rel="noopener noreferrer">{{ photo.author }} · {{ photo.date }} 原片</a>
+      <small v-if="photo.group">同景组 {{ photo.group }}</small>
+      <small v-if="photo.scene">拍摄环境 · {{ photo.scene }}</small>
+      <small v-if="photo.settings">拍摄参数 · {{ photo.settings }}</small>
+      <small v-if="!photo.file">
+        <a :href="photo.url" :title="photo.title" target="_blank" rel="noopener noreferrer">{{ photo.author }} · {{ photo.date || '日期未知' }} 原片</a>
         · <a :href="photo.licenseUrl" target="_blank" rel="noopener noreferrer">{{ photo.license }}</a>
         · 原片与调色图沿用相同许可
       </small>
@@ -186,10 +188,10 @@ function save() {
 .thumbnail { position:relative; display:block; width:100% }
 canvas { display:block; width:100%; object-fit:contain; border-radius:8px; background:#040913 }
 .thumbnail canvas { height:155px; object-fit:cover }
+.thumbnail canvas.wide { object-fit:contain }
 .thumbnail span { position:absolute; bottom:0; left:0; right:0; display:flex; align-items:center; justify-content:space-between; padding:15px 9px 7px; background:linear-gradient(transparent,#000a); color:#fff; font-size:12px }
 .source { margin-top:6px; font-size:11px; color:var(--muted) }
-.source button,.viewfinder button { display:inline-flex; align-items:center; gap:4px }
-.source svg { width:14px; height:14px }
+.viewfinder button { display:inline-flex; align-items:center; gap:4px }
 .viewfinder {
  position:fixed; z-index:6; left:calc(50% - 32px); top:calc((100dvh + var(--top) - var(--bottom))/2);
  transform:translate(-50%,-50%); width:min(1100px,100vw - 622px); max-height:calc(100dvh - var(--top) - var(--bottom));

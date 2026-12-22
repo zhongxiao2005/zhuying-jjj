@@ -93,6 +93,11 @@ def test_flat_surface_curvature_and_opposite_bearings(monkeypatch):
     assert route["min_clearance_m"] == pytest.approx(expected_mid - 100, abs=0.001)
     assert route["min_clearance_m"] == reverse["min_clearance_m"]
     assert route["obstruction_distance_m"] == pytest.approx(route["distance_m"]/2, abs=26)
+    # 两端等高，视线向下倾斜半个圆心角。连续等高球面上的恰好可见高度由切线独立计算。
+    assert route["target_elevation_deg"] == reverse["target_elevation_deg"] == -0.5
+    horizon = math.acos((radius + 100) / (radius + 100 + p.EYE))
+    tangent_height = (radius + 100) * (1 / math.cos(arc - horizon) - 1)
+    assert route["minimum_target_height_m"] == pytest.approx(tangent_height, abs=0.003)
 
 
 def test_target_height_above_local_ground_and_uncertainty(monkeypatch):
@@ -106,6 +111,51 @@ def test_target_height_above_local_ground_and_uncertainty(monkeypatch):
     assert tower["samples"][-1]["sight_m"] == 450
     assert tower["samples"][-1]["clearance_m"] == 150
     assert tower["samples"][0] == ground["samples"][0]
+    # 对照 WGS84 子午圈积分的 1110.155765 米弧长和两端的地心坐标差。
+    assert ground["target_elevation_deg"] == pytest.approx(-0.09015336, abs=0.00005)
+    assert tower["target_elevation_deg"] == pytest.approx(7.60589330, abs=0.00005)
+    assert tower["minimum_target_height_m"] == ground["minimum_target_height_m"] == 0
+
+
+def test_near_north_wrap_does_not_change_elevation(monkeypatch):
+    monkeypatch.setattr(tiles, "detail_sampler", lambda *_: lambda *xy: (100, 10, None, False))
+    west = p.profile(116, 39, 115.999999, 39.01, 150)
+    east = p.profile(116, 39, 116.000001, 39.01, 150)
+    assert 359.99 < west["azimuth_deg"] < 360 and 0 < east["azimuth_deg"] < 0.01
+    assert west["target_elevation_deg"] == east["target_elevation_deg"] == 7.6061
+    assert west["minimum_target_height_m"] == east["minimum_target_height_m"] == 0
+
+
+def test_minimum_height_uses_nearest_steep_ridge_even_when_chart_omits_it(monkeypatch):
+    # 四分之一处较低却仰角更大，三分之四处较高却只要求目标高约 72.81 米。
+    # 只给图表留一个内部点，确认几何下限不受抽稀或已填高度影响。
+    samples = [(f, z, 10, None, False, 120) for f, z in [(0, 100), (0.25, 130), (0.75, 155), (1, 100)]]
+    monkeypatch.setattr(p, "_path_samples", lambda *_: samples)
+    monkeypatch.setattr(p, "MAX_POINTS", 3)
+    coords = (116, 39, 116, 39.01)
+    base = p.profile(*coords)
+    assert base["blocked"] is True and base["samples"][1]["elevation_m"] == 155
+    height = base["minimum_target_height_m"]
+    assert height == pytest.approx(115.124179, abs=0.001)
+    # 将解代回弦线模型，刚擦过地形时仍在原有 ±5 米判别带内。
+    tangent = p.profile(*coords, height)
+    assert tangent["status"] == "unknown" and tangent["min_clearance_m"] == 0
+    above = p.profile(*coords, height + 25)
+    assert above["status"] == "likely_clear"
+    assert above["minimum_target_height_m"] == tangent["minimum_target_height_m"] == height
+    assert base["target_elevation_deg"] < tangent["target_elevation_deg"] < above["target_elevation_deg"]
+
+
+def test_withhold_critical_height_when_layers_disagree_only_at_suggested_height():
+    # 东灵山向西北，原高度被遮挡。原先反算出 649.92 米，但代入 650 米后层间结论不同。
+    coords = (115.5, 39.98, 115.426257, 39.995141)
+    base = p.profile(*coords)
+    assert base["blocked"] is True and not base["transition_conflict"]
+    assert base["minimum_target_height_m"] is None
+    assert base["target_elevation_deg"] is not None
+    raised = p.profile(*coords, 650)
+    assert raised["transition_conflict"] and raised["blocked"] is None
+    assert raised["minimum_target_height_m"] is None
 
 
 def test_low_near_camera_clearance_keeps_conservative_status_without_detail(monkeypatch):
@@ -206,6 +256,7 @@ def test_uncertain_transition_does_not_hide_an_independent_ridge(monkeypatch):
     result = p.profile(116, 39, 116, 39.01, 100)
     assert result["transition_conflict"] and result["blocked"] is None
     assert result["obstruction_distance_m"] is None
+    assert result["minimum_target_height_m"] is None
     ridge = True
     result = p.profile(116, 39, 116, 39.01, 100)
     assert not result["transition_conflict"] and result["blocked"] is True
@@ -256,6 +307,8 @@ def test_missing_data_stays_unknown_even_if_other_points_block(monkeypatch):
     assert result["missing_count"] > 0
     assert result["blocked"] is None and result["status"] == "unknown"
     assert result["min_clearance_m"] is None and result["obstruction_distance_m"] is None
+    assert result["minimum_target_height_m"] is None
+    assert result["target_elevation_deg"] is not None
     gap = next(s for s in result["samples"] if s["elevation_m"] is None)
     assert gap["sight_m"] is not None and gap["clearance_m"] is None
     assert any(s["clearance_m"] is not None and s["clearance_m"] < -50 for s in result["samples"])
@@ -263,6 +316,9 @@ def test_missing_data_stays_unknown_even_if_other_points_block(monkeypatch):
     clipped = p.profile(116, 39.485, 116, 40)
     assert clipped["start_elevation_m"] is None
     assert all(s["sight_m"] is None for s in clipped["samples"])
+    assert clipped["target_elevation_deg"] is None and clipped["minimum_target_height_m"] is None
+    missing_target = p.profile(116, 39, 116, 39.485)
+    assert missing_target["target_elevation_deg"] is None and missing_target["minimum_target_height_m"] is None
 
 
 def test_missing_archive_or_corrupt_block(monkeypatch):
@@ -280,6 +336,8 @@ def test_short_or_coincident_paths_do_not_claim_visibility():
         result = p.profile(116, 39, 116, 39+delta, 500)
         assert result["status"] == "unknown" and result["blocked"] is None
         assert result["min_clearance_m"] is None
+        assert result["minimum_target_height_m"] is None
+        assert (result["target_elevation_deg"] is not None) == bool(delta)
         assert result["azimuth_deg"] == (0 if delta else None)
         json.dumps(result, allow_nan=False)
 

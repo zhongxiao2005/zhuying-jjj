@@ -42,8 +42,10 @@ const localTerrain = ref(false)
 const interrupted = ref(false)
 const detailMissing = ref(false)
 const closeView = ref(false)
+const hdActive = ref(false)
+let hdTimer
 const base = computed(() => !closeView.value ? '本地卫星底图' :
-  detailMissing.value ? '部分高清影像未载入' : '卫星底图 · ArcGIS 细节')
+  !hdActive.value ? '本地卫星底图' : detailMissing.value ? '部分高清影像未载入' : '卫星底图 · ArcGIS 细节')
 const missing = new Map()
 const exaggeration = ref(1)
 const center = { lng: 116.6, lat: 39.4 }
@@ -106,6 +108,7 @@ function focus() {
   const {clientWidth:w,clientHeight:h} = container.value
   // 跨区域定位直接到达，避免为沿途数百公里的不可见中间帧解码瓦片。
   const near = z>=10 && Math.hypot(target.x-w/2,target.y-h/2) < Math.max(w,h)*1.5
+  if (!near) pauseDetails()
   map.easeTo({ center: [props.spot.lng, props.spot.lat], zoom: Math.max(12.5,z),
     pitch: is3D.value ? 60 : 0, duration: near ? 360 : 0 })
 }
@@ -189,14 +192,23 @@ function showNames() {
 function syncSpots() {
   if (!ready.value) return
   clearTimeout(pendingPoint)
-  for (const { marker } of pins) marker.remove()
+  const previous = new Map(pins.map(pin => [pin.spot, pin]))
   pins.length = 0
   const items = props.spot?.temporary ? [props.spot, ...props.spots] : [...props.spots]
   // 独立街景点在城区级别展开，全貌只展示正式机位，避免遮住北京和附近机位。
   if (!props.picking && props.showExtras && closeView.value) items.push(...extraPanoramas)
   for (const spot of items) {
-    const el = document.createElement('button')
+    const pin = previous.get(spot)
     const pano = hasPanorama(spot)
+    if (pin && pin.pano === pano && pin.el.querySelector('span').textContent === spot.name) {
+      previous.delete(spot)
+      pin.el.classList.toggle('selected', spot.id === props.spot?.id)
+      const location = pin.marker.getLngLat()
+      if (location.lng !== spot.lng || location.lat !== spot.lat) pin.marker.setLngLat([spot.lng,spot.lat])
+      pins.push(pin)
+      continue
+    }
+    const el = document.createElement('button')
     el.className = 'marker' + (spot.id === props.spot?.id ? ' selected' : '')
     el.classList.toggle('pano-pin', pano)
     el.title = spot.name + (pano ? ' · 可进入 360° 摄影师视角' : '')
@@ -216,6 +228,7 @@ function syncSpots() {
     const marker = new Marker({ element: el }).setLngLat([spot.lng,spot.lat]).addTo(map)
     pins.push({ marker, el, spot, pano })
   }
+  for (const {marker} of previous.values()) marker.remove()
   showNames()
 }
 function syncLight() {
@@ -323,25 +336,38 @@ function addSatellite() {
     ...common, maxzoom:18, tiles:['jjj://arcgis/{z}/{x}/{y}'], attribution:'Esri World Imagery',
   })
   map.setSourceTileLodParams(4,1.45,'satellite')
-  map.addLayer({id:'online-image',type:'raster',source:'satellite',minzoom:8,paint:{'raster-fade-duration':70}},'relief')
+  map.addLayer({id:'online-image',type:'raster',source:'satellite',minzoom:8,
+    layout:{visibility:'none'},paint:{'raster-fade-duration':70}},'relief')
 }
 
+// 连续缩放期间只调度本地底图和地形。拖动同一比例尺时保留已经清晰的图块。
+// 首个本地帧稳定后加载高清；个别地形块迟迟未就绪也不能卡住整个视图。
+function pauseDetails() {
+  clearTimeout(hdTimer)
+  if (!ready.value || !hdActive.value) return
+  hdActive.value = false
+  map.setLayoutProperty('online-image','visibility','none')
+}
+function resumeDetails() {
+  if (!ready.value || hdActive.value || !closeView.value || map.isMoving()) return false
+  clearTimeout(hdTimer)
+  hdActive.value = true
+  busy.value = true
+  map.setLayoutProperty('online-image','visibility','visible')
+  return true
+}
 function missingInView() {
   if (!ready.value || !missing.size || !closeView.value) return []
-  const bounds = map.getBounds()
-  const zoom = map.getZoom()
-  return [...missing.values()].filter(({x,y,z}) => {
-    if (Math.abs(zoom-z)>3) return false
-    const n = 2**z
-    const lat = j => Math.atan(Math.sinh(Math.PI*(1-2*j/n)))*180/Math.PI
-    return bounds.intersects([x/n*360-180,lat(y+1),(x+1)/n*360-180,lat(y)])
-  })
+  // 用与影像源相同的细节级别判断可见块，避免不同缩放级别的旧错误一直触发重试。
+  const { tileSize, minzoom, maxzoom, roundZoom, calculateTileZoom } = map.getSource('satellite')
+  return map.coveringTiles({tileSize, minzoom, maxzoom, roundZoom, calculateTileZoom, terrain:map.terrain})
+    .map(({canonical:{z,x,y}}) => missing.get([z,x,y].join('/'))).filter(Boolean)
 }
 function tileResult({detail}) {
   const key = [detail.z,detail.x,detail.y].join('/')
   if (detail.ok) missing.delete(key)
   else {
-    if (missing.size>=256) missing.delete(missing.keys().next().value)
+    if (missing.size>=1024 && !missing.has(key)) missing.delete(missing.keys().next().value)
     missing.set(key,detail)
   }
   if (!detail.ok) detailMissing.value = true
@@ -350,9 +376,12 @@ let retryOnIdle = false
 function retryImages() {
   retrySatellite()
   if (!ready.value || !missing.size) return
-  if (busy.value) { retryOnIdle = true; return }
+  if (busy.value || map.isMoving()) { retryOnIdle = true; return }
   const visible = missingInView()
-  if (visible.length) map.refreshTiles('satellite',visible)
+  if (visible.length) {
+    busy.value = true
+    map.refreshTiles('satellite',visible)
+  }
 }
 
 function loadError(event) {
@@ -381,7 +410,8 @@ onMounted(() => {
     map = new MapLibreMap({
       container: container.value, center: [center.lng,center.lat], zoom: 6, maxZoom: 18,
       renderWorldCopies: false, maxPitch: 0, dragRotate: false, touchPitch: false,
-      pixelRatio: Math.min(1.25, devicePixelRatio), fadeDuration: 0,
+      pixelRatio: Math.min(props.recovery ? 1 : 1.25, devicePixelRatio), fadeDuration: 0,
+      maxCanvasSize: props.recovery ? [2048,1536] : [3072,2160],
       maxTileCacheSize:64, maxTileCacheZoomLevels:2, cancelPendingTileRequestsWhileZooming:true,
       style: { version: 8, sources: {}, layers: [{id:'ground', type:'background', paint:{'background-color':'#081321'}}] },
       attributionControl: { compact: true },
@@ -397,6 +427,7 @@ onMounted(() => {
   map.on('webglcontextlost', () => {
     interrupted.value = true
     ready.value = false
+    clearTimeout(hdTimer)
     clearTimeout(pendingPoint)
     observer?.disconnect()
   })
@@ -426,10 +457,14 @@ onMounted(() => {
       clearTimeout(pendingPoint)
       if (e.originalEvent) atHome = false
     })
+    map.on('zoomstart', pauseDetails)
     map.on('zoomend', () => { syncTerrain(); syncLight(); syncDirections() })
     function remember() {
       closeView.value = map.getZoom() >= 8
-      detailMissing.value = missingInView().length>0
+      if (!hdActive.value && closeView.value) {
+        clearTimeout(hdTimer)
+        hdTimer = setTimeout(resumeDetails, 350)
+      }
       lastView = { center:map.getCenter().toArray(), zoom:map.getZoom(), pitch:map.getPitch(),
         bearing:map.getBearing(), atHome }
     }
@@ -451,7 +486,9 @@ onMounted(() => {
     remember()
     map.on('sourcedataloading', () => { busy.value = true })
     map.on('idle', () => {
+      if (!ready.value || resumeDetails()) return
       busy.value = false
+      terrainErrors = 0
       detailMissing.value = missingInView().length>0
       if (retryOnIdle) { retryOnIdle = false; retryImages() }
       showNames()
@@ -468,6 +505,8 @@ onMounted(() => {
   })
 })
 onBeforeUnmount(() => {
+  ready.value = false
+  clearTimeout(hdTimer)
   imageryEvents.removeEventListener('tile',tileResult)
   window.removeEventListener('online',retryImages)
   observer?.disconnect()

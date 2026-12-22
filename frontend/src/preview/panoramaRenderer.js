@@ -50,6 +50,7 @@ export function panoramaRenderer(canvas) {
       const bitmap = await createImageBitmap(file, { resizeWidth:Math.min(limit, photo.width), resizeQuality:'high' })
       try {
         signal.throwIfAborted()
+        if (bitmap.width !== bitmap.height * 2) throw Error('全景原片不是完整的 2:1 比例')
         texture = gl.createTexture()
         gl.bindTexture(gl.TEXTURE_2D, texture)
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT)

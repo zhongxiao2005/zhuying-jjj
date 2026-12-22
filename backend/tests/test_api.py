@@ -61,6 +61,21 @@ def read(client, path, **params):
     return response.json()
 
 
+def test_frontend_cors_allows_only_local_dev_origins():
+    with TestClient(app) as session:
+        for host in ("127.0.0.1", "localhost", "example.org"):
+            origin = f"http://{host}:5173"
+            response = session.options("/api/spots", headers={
+                "Origin": origin, "Access-Control-Request-Method": "GET",
+            })
+            if host == "example.org":
+                assert response.status_code == 400
+                assert "access-control-allow-origin" not in response.headers
+            else:
+                assert response.status_code == 200
+                assert response.headers["access-control-allow-origin"] == origin
+
+
 def test_geojson_targets_and_zone_intersection(client):
     health = read(client, "health")
     assert health["status"] == "ok" and health["postgis"] and health["spots"] == 29
@@ -221,7 +236,12 @@ def test_offline_forecast_and_comparison_same_instant(client):
     assert [item["id"] for item in comparison["items"]] == [29, 1, 17]
     for item in comparison["items"]:
         assert item["is_fallback"] and item["source"] == "sample"
-        assert len(item["metrics"]) == 5 and all(0 <= n <= 100 for n in item["metrics"])
+        assert len(item["metrics"]) == 5 and all(0 <= n <= 100 for n in item["metrics"][:4])
+        assert item["metrics"][4] == item["access"]["score"]
+        if item["id"] == 1:
+            assert item["access"] == {"basis": "unknown", "difficulty": "未知", "score": None}
+        else:
+            assert item["access"] == {"basis": "archive", "difficulty": "中等", "score": 60}
     assert comparison["items"][1]["metrics"][3] == data["score"]
     assert len(read(client, "spots/compare", ids="17,1")["items"]) == 2
     with cursor() as cur:

@@ -3,10 +3,12 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { Camera, ImagePlus, Rotate3d } from '@lucide/vue'
 import { readPanorama } from '../preview/panoramaInput.js'
 import { panoramaFor, removeLocalPanorama, setLocalPanorama } from '../preview/panoramas.js'
-import { hasPhoto } from '../preview/photos.js'
+import { photoAlbum } from '../preview/photos.js'
+import OnlinePanorama from './OnlinePanorama.vue'
 
 const props = defineProps({ spot: { type: Object, required: true } })
-const emit = defineEmits(['open'])
+const emit = defineEmits(['open','album'])
+const count = computed(() => photoAlbum(props.spot).length)
 const panorama = computed(() => panoramaFor(props.spot))
 const picker = ref(null)
 const reading = ref(false)
@@ -70,11 +72,12 @@ function confirmImport() {
       <button v-if="panorama" type="button" class="open" aria-label="摄影师视角 · 360°" @click="emit('open', spot)">
         <span class="title"><Rotate3d />摄影师视角 · 360°</span>
       </button>
-      <button v-else-if="hasPhoto(spot)" type="button" class="open" @click="emit('open', spot)">
-        <span class="title"><Camera />查看实景 · 单张原片</span>
+      <button v-if="count" type="button" :class="panorama ? 'directory' : 'open'" @click="emit('album')">
+        <span class="title"><Camera />查看实景 · {{ count === 1 ? '单张原片' : count + ' 张原片' }}</span>
       </button>
+      <OnlinePanorama :spot="spot" />
       <div class="row options">
-        <span v-if="panorama">{{ panorama.file ? '仅本页' : panorama.date }}</span>
+        <span v-if="panorama">{{ panorama.file ? '仅本页' : panorama.date || '拍摄日期未知' }}</span>
         <button v-else type="button" class="import" @click="picker.click()"><ImagePlus />导入本地全景</button>
         <span v-if="!panorama">完整 2:1 · 仅本页</span>
         <button v-if="panorama" type="button" @click="picker.click()">替换全景</button>
@@ -90,6 +93,7 @@ function confirmImport() {
 
 <style scoped>
 .pano-entry { margin:10px 0; color:var(--muted); font-size:12px }
+.online-panorama { margin-top:6px }
 .open { display:block; width:100%; border:1px solid #ffb54166; border-radius:9px; overflow:hidden; background:#ffb54113 }
 .title,.import { display:flex; align-items:center; gap:6px; color:var(--gold) }
 .title { justify-content:center; padding:8px; font-weight:600; font-size:14px }

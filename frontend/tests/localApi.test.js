@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { localApi } from '../localApi.js'
+import api from '../../api-version.json' with { type:'json' }
 
 async function listen(t, handler) {
   const server = createServer(handler)
@@ -9,8 +10,8 @@ async function listen(t, handler) {
   t.after(() => { server.closeAllConnections(); server.close() })
   return server.address().port
 }
-const healthy = {service:'zhuying', status:'ok', version:'9.0.0'}
-async function fixture(t) {
+const healthy = {service:'zhuying', status:'ok', version:`${api.major}.0.0`}
+async function fixture(t, count = 2) {
   const sent = []
   const health = [healthy, healthy]
   const service = i => listen(t, async (req,res) => {
@@ -26,7 +27,7 @@ async function fixture(t) {
     res.writeHead(201,{'content-type':'application/json'})
     res.end(JSON.stringify({ok:true}))
   })
-  const app = localApi(await service(0),await service(1))
+  const app = localApi(...await Promise.all(Array.from({length:count}, (_, i) => service(i))))
   const port = await listen(t,(req,res) => app(req,res,() => res.end('web')))
   function call(path = '/api/spots?example=1', origin) {
     return fetch('http://127.0.0.1:'+port+path,{ method:'POST',
@@ -55,6 +56,19 @@ test('优先新版主接口，有旧进程时仅转到已核验的并行接口�
   assert.equal((await call()).status,201)
   assert.equal(sent.at(-1).i,0)
 })
+test('旧版仅探测健康状态，机位和对比请求仅交给兼容服务', async t => {
+  const {health, sent, call} = await fixture(t)
+  for (const version of ['8.0.0','18.0.0','28.0.0',`${api.major-1}.9.9`]) {
+    health[0] = {...healthy, version}
+    health[1] = {...healthy, version:`${api.major-1}.0.0`}
+    const count = sent.length
+    assert.equal((await call()).status,503)
+    assert.equal(sent.length,count)
+    health[1] = healthy
+    assert.equal((await call()).status,201)
+    assert.equal(sent.at(-1).i,1)
+  }
+})
 test('服务身份异常、较低版本、非本机页面均不接收坐标或表单', async t => {
   const {health, sent, call} = await fixture(t)
   assert.equal((await call('/api/spots','http://localhost:2001')).status,403)
@@ -63,6 +77,19 @@ test('服务身份异常、较低版本、非本机页面均不接收坐标或�
     assert.equal((await call()).status,503)
   }
   assert.equal(sent.length,0)
+})
+test('两个旧版共存时才探测第三端口，身份不符或全为旧版时拒绝转发', async t => {
+  const {health, sent, call} = await fixture(t, 3)
+  health[0] = {...healthy,version:'18.0.0'}
+  health[1] = {...healthy,version:`${api.major-1}.0.0`}
+  health[2] = healthy
+  assert.equal((await call()).status, 201)
+  assert.equal(sent.at(-1).i, 2)
+  health[1] = {status:'ok',service:'unknown'}
+  assert.equal((await call()).status, 503)
+  health[1] = health[2] = health[0]
+  assert.equal((await call()).status, 503)
+  assert.equal(sent.length, 1)
 })
 test('对意外跳转与写入中断不重复提交', async t => {
   const {sent, call} = await fixture(t)

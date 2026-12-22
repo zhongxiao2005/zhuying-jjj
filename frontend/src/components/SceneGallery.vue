@@ -1,33 +1,43 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowLeft, Camera, Rotate3d, X } from '@lucide/vue'
-import { hasPhoto, localPhotos, photoLocation, references } from '../preview/photos.js'
+import { localPhotos, photoAlbum, photoIndex } from '../preview/photos.js'
 import { nearbyPanoramas, panoramaFor, panoramaRadiusKm } from '../preview/panoramas.js'
+import { onlinePanorama } from '../preview/fieldNotes.js'
+import OnlinePanorama from './OnlinePanorama.vue'
+import PhotoPicker from './PhotoPicker.vue'
 
 const props = defineProps({ initial: Object, spots: Array, panoramas: Array })
 const emit = defineEmits(['panorama','close'])
 const dialog = ref(null)
 const selectedId = ref(props.initial?.id)
-const photos = computed(() => props.spots.filter(hasPhoto))
+const photos = computed(() => props.spots.map(spot => ({spot,count:photoAlbum(spot).length})).filter(row => row.count))
+const photoCount = computed(() => photos.value.reduce((sum, row) => sum + row.count, 0))
 const selected = computed(() => props.spots.find(s => s.id === selectedId.value))
+const onlineSpots = computed(() => props.spots.filter(onlinePanorama))
 const panoramasShown = computed(() => selected.value
   ? nearbyPanoramas(selected.value, props.panoramas)
   : props.panoramas.map(spot => ({spot})))
-const file = computed(() => localPhotos.get(selected.value?.id))
-const reference = computed(() => !file.value && references.get(selected.value?.id))
+const album = computed(() => photoAlbum(selected.value))
+const current = computed(() => album.value[photoIndex(selected.value,album.value)])
+const reference = computed(() => current.value?.file ? null : current.value)
 const src = ref('')
 const error = ref(false)
 
 // 目录不预加载原图。仅为当前自选照片创建临时地址，切换图片或关闭即释放。
-watch([selected, file], ([spot, local], _, cleanup) => {
+watch(current, (photo, _, cleanup) => {
   error.value = false
-  if (local) {
-    const url = URL.createObjectURL(local)
+  if (photo?.file) {
+    const url = URL.createObjectURL(photo.file)
     cleanup(() => URL.revokeObjectURL(url))
     src.value = url
-  } else src.value = reference.value ? '/photos/' + spot.id + '.jpg' : ''
-  dialog.value?.scrollTo(0, 0)
+  } else src.value = photo?.src ?? ''
 }, { immediate:true })
+watch(selected, () => dialog.value?.scrollTo(0,0))
+
+function failed(event) {
+  if (event.target.getAttribute('src') === src.value) error.value = true
+}
 
 onMounted(() => dialog.value.showModal())
 onBeforeUnmount(() => dialog.value.close())
@@ -40,26 +50,36 @@ onBeforeUnmount(() => dialog.value.close())
       <h2 v-else>实景地图</h2>
       <button aria-label="返回地图" title="Esc 返回地图" @click="emit('close')"><X /></button>
     </header>
-    <article v-if="selected && hasPhoto(selected)">
+    <article v-if="selected && current">
       <h2>{{ selected.name }}</h2>
-      <p>实拍原片 · 单张照片 · 不随时间轴变化</p>
-      <p v-if="error" role="alert">无法读取原片，请从实景目录选择其他地点。</p>
-      <img v-else :key="src" :src="src" :alt="reference?.scope || selected.name" decoding="async" @error="error = true">
+      <OnlinePanorama :spot="selected" />
+      <p>实拍原片 · {{ album.length > 1 ? album.length + ' 张照片' : '单张照片' }} · 不随时间轴变化</p>
+      <PhotoPicker v-if="album.length > 1" :spot="selected" controls-only />
+      <p v-if="error" role="alert">无法读取原片，请切换照片或返回实景目录。</p>
+      <img v-else :key="src" :src="src" :alt="reference?.scope || selected.name" decoding="async" @error="failed">
       <template v-if="reference">
-        <p>{{ reference.scope }} · {{ photoLocation(selected.id) }}</p>
-        <p>{{ reference.date }} ·
+        <p>{{ reference.scope }} · {{ reference.locationLabel }}<span v-if="reference.relation && reference.relation !== '同站位'"> · 未确认同一机位</span></p>
+        <p v-if="reference.scene || reference.group">{{ [reference.scene, reference.group && '同景组 ' + reference.group].filter(Boolean).join(' · ') }}</p>
+        <p v-if="reference.settings">原片拍摄参数 · {{ reference.settings }}</p>
+        <p>{{ reference.date || '拍摄日期未知' }} ·
           <a :href="reference.url" :title="reference.title" target="_blank" rel="noopener noreferrer">{{ reference.author }}</a>
           · <a :href="reference.licenseUrl" target="_blank" rel="noopener noreferrer">{{ reference.license }}</a>
         </p>
       </template>
-      <p v-else>自选照片 · 仅本页可见，请自行核对站位与朝向</p>
+      <p v-else>自选照片 · {{ current?.file?.name }} · 仅本页可见，请自行核对站位与朝向</p>
+      <button v-if="panoramaFor(selected)" class="at-spot" @click="emit('panorama', selected)">
+        <Rotate3d />进入本机位 360° 全景
+      </button>
     </article>
-    <p v-else-if="selected">「{{ selected.name }}」暂无实景，可从机位详情导入本地全景或照片。</p>
+    <template v-else-if="selected">
+      <OnlinePanorama :spot="selected" />
+      <p>「{{ selected.name }}」暂无站内实拍照片，可从机位详情导入本地全景或照片。</p>
+    </template>
     <p v-else>浏览其他地点会保留地图选点和拍摄时间。</p>
     <section>
-      <h3><Rotate3d />{{ selected ? '机位附近的 360° 全景' : '全部 360° 全景（' + panoramas.length + '）' }}</h3>
+      <h3><Rotate3d />{{ selected ? '机位附近的 360° 全景' : '站内 360° 全景（' + panoramas.length + '）' }}</h3>
       <p v-if="selected && !panoramasShown.length">
-        机位周边 {{ panoramaRadiusKm }} 公里内暂无同省市的全景实拍。
+        机位周边 {{ panoramaRadiusKm }} 公里内暂无同省市的站内全景实拍。
       </p>
       <div v-else class="places">
         <button v-for="{spot:s, km} in panoramasShown" :key="s.id" @click="emit('panorama', s)">
@@ -68,11 +88,18 @@ onBeforeUnmount(() => dialog.value.close())
         </button>
       </div>
     </section>
-    <section v-if="!selected">
-      <h3><Camera />实拍照片（{{ photos.length }}）</h3>
+    <section v-if="!selected && onlineSpots.length">
+      <h3><Rotate3d />景区在线全景（{{ onlineSpots.length }}）</h3>
       <div class="places">
-        <button v-for="s in photos" :key="s.id" @click="selectedId = s.id">
+        <OnlinePanorama v-for="s in onlineSpots" :key="s.id" :spot="s" directory />
+      </div>
+    </section>
+    <section v-if="!selected">
+      <h3><Camera />实拍照片（{{ photos.length }} 个机位 · {{ photoCount }} 张）</h3>
+      <div class="places">
+        <button v-for="{spot:s,count} in photos" :key="s.id" @click="selectedId = s.id">
           <span>{{ s.region }}</span>{{ s.name }}{{ localPhotos.has(s.id) ? ' · 自选' : '' }}
+          <small v-if="count > 1">{{ count }} 张照片</small>
         </button>
       </div>
     </section>
@@ -87,7 +114,9 @@ dialog {
 }
 dialog::backdrop { background:#030711aa }
 header { position:sticky; top:0; background:inherit; padding:8px 0 }
-header button,h3 { display:flex; align-items:center; gap:6px; color:var(--gold) }
+header button,h3,.at-spot { display:flex; align-items:center; gap:6px; color:var(--gold) }
+.at-spot { padding:10px 0 }
+article .online-panorama { margin:8px 0 }
 header button { min-height:40px; min-width:38px; justify-content:center }
 h2 { font-size:17px; overflow-wrap:anywhere }
 h3 { margin:18px 0 8px; font-size:14px }

@@ -2,7 +2,7 @@
 from fastapi import HTTPException
 
 from .db import cursor
-from . import horizons, nightlights
+from . import field_notes, horizons, nightlights
 
 FIELDS = """
     s.id, s.xmin::text AS revision, s.name, s.region, s.elevation, s.bortle_level, s.themes, s.is_custom,
@@ -20,6 +20,11 @@ def feature(spot):
     point = [spot["lng"], spot["lat"], spot["elevation"]]
     properties = {**spot, "station": horizons.station(spot),
                   "nightlight": nightlights.sample(spot["lng"], spot["lat"])}
+    if notes := field_notes.for_spot(spot):
+        properties["field_notes"] = notes
+    if peak := spot.get("target_peak"):
+        # 只有两端坐标、目标身份和两条来源均通过核验时才允许按真实方位分析。
+        properties["target_peak"] = {**peak, "approximate": not (notes and notes.get("target"))}
     return {"type": "Feature", "id": spot["id"], "properties": properties,
             "geometry": {"type": "Point", "coordinates": point}}
 

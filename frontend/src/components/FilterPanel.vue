@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { ChevronDown, Layers, RotateCcw, SlidersHorizontal } from '@lucide/vue'
 import { hasPanorama } from '../preview/panoramas.js'
+import { onlinePanorama, siteReview, stationWarning } from '../preview/fieldNotes.js'
 import { sortedSpots, tripKinds, byNightlight, visibleWindowHint } from '../catalog.js'
 import { useRanking } from '../forecast.js'
 import { setLayer, sightReason } from '../regionalLayers.js'
@@ -77,8 +78,15 @@ function choose(id, rankedOnly = false) {
         @keydown.enter.prevent="choose()">
       <select aria-label="选择机位" :value="selectedId" @change="choose($event.target.value)">
         <option disabled value="">{{ ordered.length ? '选择机位' : '没有符合条件的机位' }}</option>
-        <option v-for="{spot:s, score, label} in ordered" :key="s.id" :value="s.id">{{ lightMode ? label + ' · ' : score == null ? '' : score + ' 分 · ' }}{{ s.region }} · {{ s.name }}{{ hasPanorama(s) ? ' · 360°' : '' }}{{ s.station?.needs_check ? ' · 核对站位' : '' }}</option>
+        <option v-for="{spot:s, score, label} in ordered" :key="s.id" :value="s.id">{{ lightMode ? label + ' · ' : score == null ? '' : score + ' 分 · ' }}{{ s.region }} · {{ s.name }}{{ hasPanorama(s) ? ' · 360°' : '' }}{{ onlinePanorama(s) ? ' · 外站全景' : '' }}{{ stationWarning(s) ? ' · ' + stationWarning(s) : '' }}</option>
       </select>
+      <select v-model="filters.media" aria-label="实景类型">
+        <option value="">全部实景类型</option>
+        <option value="has_panorama">站内 360° 全景</option>
+        <option value="has_online_panorama">景区在线全景 · 外站</option>
+        <option value="has_photo">实拍参考照片</option>
+      </select>
+      <small v-if="filters.media" class="verify-hint">只统计机位目录资料，不含自选文件和独立街景点。<template v-if="filters.media === 'has_online_panorama'">外站全景未确认同一机位。{{ online ? '' : '离线时资料可能不完整。' }}</template></small>
       <select v-model="ranking" aria-label="机位排序" :disabled="!online">
         <option value="">默认顺序</option>
         <option value="auto">当前出片指数 · 按机位题材</option>
@@ -97,7 +105,7 @@ function choose(id, rankedOnly = false) {
         <div v-if="observed.length">VIIRS {{ observed[0].spot.nightlight.period }} · {{ observed.length }} 个机位</div>
         <div v-else>暂无满足观测要求的机位</div>
         <button v-for="row in observed.slice(0,5)" :key="row.spot.id" @click="choose(row.spot.id)">
-          <span><span class="name">{{ row.spot.name }}</span><small v-if="row.spot.station?.needs_check" class="verify">核对站位</small></span>
+          <span><span class="name">{{ row.spot.name }}</span><small v-if="stationWarning(row.spot)" class="verify" :title="siteReview(row.spot)?.access_note">{{ stationWarning(row.spot) }}</small></span>
           <b>{{ row.label }} · {{ row.spot.nightlight.nights }} 夜</b>
         </button>
         <small v-if="observed.length">月合成辐亮度（{{ observed[0].spot.nightlight.units }}），同值按观测夜数排序。仅供选址，不代表当晚天空亮度。</small>
@@ -112,7 +120,7 @@ function choose(id, rankedOnly = false) {
         <small v-if="visibilityHint" role="status" class="verify">{{ visibilityHint }}</small>
         <button v-for="row in ranked.slice(0, 5)" :key="row.spot.id" @click="choose(row.spot.id, true)">
           <span><span class="name">{{ row.spot.name }}</span>
-            <small v-if="row.spot.station?.needs_check" class="verify">核对站位</small>
+            <small v-if="stationWarning(row.spot)" class="verify" :title="siteReview(row.spot)?.access_note">{{ stationWarning(row.spot) }}</small>
             <small v-if="row.period">{{ row.period.label }}</small>
             <small v-if="reselect">地形可见 · {{ row.slot.visible_minutes }} 分钟</small>
             <small v-else-if="sunTrip">中点 · {{ terrainLabel[row.slot.terrain_status] || '地形未知' }}</small></span><b>{{ row.score }} 分</b>

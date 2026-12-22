@@ -82,8 +82,8 @@ def run():
                     time.sleep(0.05)
                 if not server.started:
                     raise RuntimeError("隔离服务启动失败")
-                for suite in ("check_browser.cjs", "check_mobile.cjs", "check_scenes.cjs", "check_map.cjs",
-                              "check_refresh.cjs", "check_private_weather.cjs"):
+                for suite in ("check_browser.cjs", "check_mobile.cjs", "check_scenes.cjs", "check_album.cjs", "check_map.cjs",
+                              "check_refresh.cjs", "check_private_weather.cjs", "check_field_batch.cjs"):
                     subprocess.run(["node", str(ROOT / "scripts" / suite), target],
                                    check=True, cwd=ROOT, timeout=150)
                 check_sun_trip(target, schema)

@@ -35,7 +35,8 @@ async function run() {
   try {
     const page = await browser.newPage({viewport:{width:1680,height:940},serviceWorkers:'block'})
     page.setDefaultTimeout(15000)
-    let good = false, requests = 0, dem = 0, imagery = 0, first = null
+    let satellite = 'offline', requests = 0, dem = 0, imagery = 0, first = null
+    const broken = new Set(), recovered = new Set()
     const errors = []
     const jpg = readFileSync(join(__dirname,'../frontend/public/terrain/eox-2020.bin'))
     const end = 4+jpg.readUInt32LE(0)
@@ -55,8 +56,12 @@ async function run() {
       if (u.startsWith('https://services.arcgisonline.com/')) {
         first ??= 'online'
         requests++
-        if (good) return route.fulfill({contentType:'image/jpeg',headers:{'Access-Control-Allow-Origin':'*'},
-          body:jpg.subarray(end+offset,end+offset+size)})
+        if (satellite === 'corrupt') broken.add(u)
+        if (satellite === 'ok' && broken.has(u)) recovered.add(u)
+        if (satellite !== 'offline') return route.fulfill({
+          contentType:'image/jpeg',headers:{'Access-Control-Allow-Origin':'*'},
+          body:satellite === 'corrupt' ? Buffer.from('bad jpeg') : jpg.subarray(end+offset,end+offset+size),
+        })
       }
       return route.abort()
     })
@@ -74,10 +79,50 @@ async function run() {
     assert.equal(first,'local')
     assert.ok(dem>0 && imagery===1 && requests>0)
     const before = requests
-    good = true
+    satellite = 'ok'
     await button('重试高清影像').click()
     await button('重试高清影像').waitFor({state:'hidden'})
     assert.ok(requests>before)
+    await settled()
+
+    // 进入此前未请求的近景级别。HTTP 200 仍可能是损坏的图块，必须保留重试能力。
+    const metersPerPixel = () => page.locator('.region-map .maplibregl-ctrl-scale').evaluate(el => {
+      const label = el.textContent
+      return parseFloat(label) * (label.includes('km') ? 1000 : 1) / parseFloat(el.style.width)
+    })
+    const startScale = await metersPerPixel()
+    async function zoom(name) {
+      await button(name).click()
+      await page.waitForTimeout(350) // MapLibre 默认缩放动画为 300 ms，动画结束后才检查瓦片。
+      await settled()
+    }
+    await zoom('放大')
+    satellite = 'corrupt'
+    await zoom('放大')
+    assert.ok(await metersPerPixel() < startScale*0.5, '地图未实际放大')
+    assert.ok(broken.size > 0,'未请求新的高清图块')
+    await button('重试高清影像').waitFor()
+    satellite = 'ok'
+    await page.evaluate(()=>window.dispatchEvent(new Event('online')))
+    await button('重试高清影像').waitFor({state:'hidden'})
+    await settled()
+    assert.ok(recovered.size > 0,'恢复后没有重新请求损坏的图块')
+    await zoom('缩小')
+    await zoom('缩小')
+    assert.ok(await metersPerPixel() > startScale*0.7,'地图未实际缩小')
+    const pin = page.locator('.region-map .marker.selected')
+    const initialX = (await pin.boundingBox()).x
+    await page.mouse.move(1020,530)
+    await page.mouse.down()
+    await page.mouse.move(910,530,{steps:5})
+    await page.mouse.up()
+    await settled()
+    assert.ok((await pin.boundingBox()).x < initialX-40,'拖动地图后机位没有跟随移动')
+    assert.equal(await pin.locator('span').innerText(),'东灵山')
+    assert.equal(await page.locator('.time-head strong').innerText(),'09:17')
+    assert.equal(imagery,1,'缩放时重新下载了整份本地底图')
+    assert.equal(await button('三维地形').getAttribute('aria-pressed'),'true')
+    console.log('PASS 三维近景放大、坏图重连恢复、缩小和拖动，保留机位与规划时间并复用底图')
     await button('京津冀全貌').click()
     await settled()
     await checkMask(page)

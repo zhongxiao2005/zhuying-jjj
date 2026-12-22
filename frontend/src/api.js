@@ -24,7 +24,8 @@ function toSpot({ properties, geometry }) {
 }
 
 export async function listSpots() {
-  const result = await request('/spots', { timeout: 5000 })
+  // 旧版服务并存时需依次核验最多三个本机端口，沿用 12 秒的请求上限。
+  const result = await request('/spots')
   if (!result.features.length) throw new Error('尚未导入机位')
   return result.features.map(toSpot)
 }

@@ -1,4 +1,5 @@
 // 与 Vite 分开运行。只访问回环地址，不使用系统代理、跟随重定向或请求机位信息。
+const { major } = require('../api-version.json')
 const fs = require('node:fs')
 const http = require('node:http')
 const path = require('node:path')
@@ -46,8 +47,8 @@ async function wait(port = 5173, timeout = 30000) {
   let failures = 0
   while (Date.now() < deadline) {
     if (await check(port, remaining(5000)) === 10) {
-      // 代理在旧版共存时先后检查两个端口，每个最多 3 秒。
-      const api = await read(port, '/api/health', remaining(6500))
+      // 代理在旧版共存时先后检查最多三个端口，每个最多 3 秒。
+      const api = await read(port, '/api/health', remaining(9500))
       let info
       try {
         info = JSON.parse(api.body)
@@ -67,7 +68,7 @@ async function wait(port = 5173, timeout = 30000) {
       }
       const version = info?.version
       if (api.status !== 200 || info?.service !== 'zhuying' || info.status !== 'ok' || typeof version !== 'string' ||
-          !/^\d+\.\d+\.\d+$/.test(version) || Number(version.split('.')[0]) < 8) {
+          !/^\d+\.\d+\.\d+$/.test(version) || Number(version.split('.')[0]) < major) {
         throw new Error('Unexpected API behind the local map. Check the WEBGIS proxy.')
       }
       console.log('Map ready: http://127.0.0.1:' + port + '/ (API ' + version + ')')

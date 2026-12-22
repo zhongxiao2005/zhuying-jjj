@@ -53,7 +53,7 @@ function inspect(bytes, fields) {
         height = data.getUint16(i + 3)
         width = data.getUint16(i + 5)
       }
-      if (marker === 0xe1 && tag(i + 2) === 'http') readXmp(bytes.subarray(i + 2, i + size), fields)
+      if (fields && marker === 0xe1 && tag(i + 2) === 'http') readXmp(bytes.subarray(i + 2, i + size), fields)
       i += size
     }
   } else if (data.getUint32(0) === 0x89504e47 && data.getUint32(4) === 0x0d0a1a0a) {
@@ -63,7 +63,7 @@ function inspect(bytes, fields) {
       const size = data.getUint32(i), type = tag(i + 4)
       if (i + size + 12 > bytes.length) throw new Error(corrupt)
       if (type === 'acTL') throw new Error('请选择静态全景照片')
-      if ((type === 'iTXt' || type === 'tEXt') && tag(i + 8) === 'XML:') {
+      if (fields && (type === 'iTXt' || type === 'tEXt') && tag(i + 8) === 'XML:') {
         readXmp(bytes.subarray(i + 8, i + 8 + size), fields)
       }
       if (type === 'IEND') return { width, height }
@@ -77,7 +77,7 @@ function inspect(bytes, fields) {
       const type = tag(i), size = data.getUint32(i + 4, true), at = i + 8
       if (at + size > end) throw new Error(corrupt)
       if (type === 'ANIM' || (type === 'VP8X' && (bytes[at] & 2))) throw new Error('请选择静态全景照片')
-      if (type === 'XMP ') readXmp(bytes.subarray(at, at + size), fields)
+      if (fields && type === 'XMP ') readXmp(bytes.subarray(at, at + size), fields)
       if (type === 'VP8X') {
         if (size !== 10 || canvasWidth) throw new Error(corrupt)
         canvasWidth = (data.getUint32(at + 3, true) >>> 8) + 1
@@ -100,6 +100,15 @@ function inspect(bytes, fields) {
     throw new Error('请选择 JPEG、PNG 或 WebP 格式的全景照片')
   }
   throw new Error(corrupt)
+}
+
+// 普通实拍只复用静态图片容器检查，不读取全景标记和 EXIF。
+export async function photoSize(file) {
+  try {
+    const size = inspect(new Uint8Array(await file.arrayBuffer()))
+    if (size.width && size.height) return size
+  } catch { /* 损坏、动画、格式不受支持统一提示 */ }
+  throw new Error('请选择完整、静态的 JPEG、PNG 或 WebP 照片')
 }
 
 // 2:1 只能作为必要条件，覆盖范围仍需用户核对。

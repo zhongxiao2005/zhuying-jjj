@@ -20,7 +20,7 @@ const within = computed(() => plan.value.windows.some(w => w.a <= props.ms && pr
         {{ dateLabel(e.ms) }} {{ e.kind === 'rise' ? '月升' : '月落' }} {{ clock(e.ms) }}
       </button>
     </div>
-    <p>太阳高度不高于 −18° 且月心低于地平线。点击时段跳到中点。月升落按月心几何高度估算，未计视差、折射与山脊。云量和地面灯光仍会影响拍摄。</p>
+    <p>太阳高度不高于 −18° 且月心低于地平线。点击时段跳到中点。月升落按机位处月心几何高度估算，已修正视差，未计折射、月面半径与山脊。云量和地面灯光仍会影响拍摄。</p>
   </details>
 </template>
 

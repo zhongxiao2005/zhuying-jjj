@@ -72,6 +72,10 @@ function inspect(e) {
     <p v-if="profile.transition_conflict" class="caution">过渡带的粗细地形网格对遮挡判断有分歧，需现场核对。</p>
     <p v-else>{{ profile.reason }}</p>
     <p v-if="profile.fallback_count > 0" class="caution">覆盖区内有 {{ profile.fallback_count }} 个采样点的地形层不完整，已尝试回退到可用网格。</p>
+    <p v-if="Number.isFinite(profile.minimum_target_height_m) && profile.minimum_target_height_m > 0">
+      按沿途采样，目标顶部离地约需 {{ Math.ceil(profile.minimum_target_height_m * 10) / 10 }} 米才能越过地形。
+      这里仅估算几何临界高度，未计入判定余量、树木和建筑。
+    </p>
     <form @submit.prevent="emit('height',height)">
       <label>目标离地 <input type="number" min="0" max="1000" step="0.1" required v-model.number="height" aria-label="目标离地高度（米）"> 米</label>
       <button type="submit" :disabled="height === profile.target_height_m">重算</button>

@@ -1,9 +1,6 @@
 import { addProtocol } from 'maplibre-gl'
-import { GeoJSONVT } from '@maplibre/geojson-vt'
-import regions from './preview/regions.json'
+import { tileCoverage } from './tileCoverage.js'
 
-// 影像和模型使用同一个省界。只绘制跨界瓦片的区内部分，完整内瓦片直接解码。
-const index = new GeoJSONVT(regions.features[3], { maxZoom: 18, extent: 4096, buffer: 0, tolerance: 0.25 })
 const arcgis = 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/'
 const eox = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/'
 let pack
@@ -37,13 +34,6 @@ function clip(ctx,tile) {
   }
   ctx.clip('evenodd')
 }
-function whole(tile) {
-  const rings = tile.features[0].geometry
-  return tile.features.length === 1 && rings.length === 1 && rings[0].length === 5 &&
-    new Set(rings[0].map(([x,y]) => x + ',' + y)).size === 4 &&
-    rings[0].every(([x,y]) => (x===0 || x===4096) && (y===0 || y===4096))
-}
-
 async function decode(blob,signal) {
   signal.throwIfAborted()
   const image = await createImageBitmap(blob)
@@ -59,11 +49,7 @@ async function draw(ctx,blob,signal,...args) {
   try { ctx.drawImage(image,...args) } finally { image.close() }
 }
 
-async function paintLocal(ctx,z,x,y,signal) {
-  const get = await localImages()
-  signal.throwIfAborted()
-  const detail = get(z,x,y)
-  if (detail) return draw(ctx,detail,signal,0,0)
+async function paintLocal(ctx,get,z,x,y,signal) {
   const scale = 2**(8-z)
   // 远景拼成低级瓦片，近景无本地细图时精确裁取母瓦片，避免空白或坐标错位。
   for (let i=Math.max(208,Math.floor(x*scale)); i<Math.min(214,(x+1)*scale); i++) {
@@ -76,7 +62,7 @@ async function paintLocal(ctx,z,x,y,signal) {
 
 async function online(url,signal,ms) {
   const response = await fetch(url, {
-    signal:AbortSignal.any([signal,AbortSignal.timeout(ms)]), credentials:'omit', referrerPolicy:'no-referrer',
+    signal:AbortSignal.any([signal,AbortSignal.timeout(ms)]), credentials:'omit', referrerPolicy:'no-referrer', priority:'low',
   })
   if (!response.ok) throw Error('影像瓦片不可用 ' + response.status)
   return response.blob()
@@ -92,13 +78,21 @@ export function retrySatellite() {
 function report(z,x,y,ok) {
   imageryEvents.dispatchEvent(new CustomEvent('tile',{ detail:{z,x,y,ok} }))
 }
-addProtocol('jjj', async ({ url }, { signal }) => {
+async function render(tile,blob,signal) {
+  // 完整内瓦片直接交给 MapLibre，省去每块 256 × 256 的中间画布和纹理复制。
+  if (tile.full) return { data:await decode(blob,signal) }
+  const canvas = new OffscreenCanvas(256,256)
+  const ctx = canvas.getContext('2d')
+  clip(ctx,tile)
+  await draw(ctx,blob,signal,0,0)
+  return {data:canvas.transferToImageBitmap()}
+}
+export async function imageryTile({ url }, { signal }) {
+  signal.throwIfAborted()
   const [source,...coords] = url.slice(6).split('/')
   const [z,x,y] = coords.map(Number)
-  const tile = index.getTile(z,x,y)
-  if (!tile?.features.length) return {data:null}
-  const full = whole(tile)
-  let blob
+  const tile = tileCoverage(z,x,y)
+  if (!tile) return {data:null}
   if (source === 'arcgis') {
     // 遇到连续失败时让出下载队列给本地高程和影像，避免逐批等待网络超时。
     if (navigator.onLine === false || Date.now() < pausedUntil) {
@@ -106,16 +100,11 @@ addProtocol('jjj', async ({ url }, { signal }) => {
       return {data:null}
     }
     try {
-      blob = await online(arcgis + [z,y,x].join('/'),signal,4200)
-      const image = await decode(blob,signal)
+      const blob = await online(arcgis + [z,y,x].join('/'),signal,4200)
+      const result = await render(tile,blob,signal)
       retrySatellite()
       report(z,x,y,true)
-      if (full) return {data:image}
-      const canvas = new OffscreenCanvas(256,256)
-      const ctx = canvas.getContext('2d')
-      clip(ctx,tile)
-      try { ctx.drawImage(image,0,0) } finally { image.close() }
-      return {data:canvas.transferToImageBitmap()}
+      return result
     } catch {
       signal.throwIfAborted()
       if (++consecutiveFailures >= 6) pausedUntil = Date.now()+8000
@@ -123,18 +112,24 @@ addProtocol('jjj', async ({ url }, { signal }) => {
       // 同一近景可能对应数百张高清子瓦片，禁止重复请求其父图。
       if (z>12 || pausedUntil > Date.now()) return {data:null}
       try {
-        if (z===12 && (await localImages().catch(()=>null))?.(z,x,y)) return {data:null}
-        blob = await online(eox+[z,y,x].join('/')+'.jpg',signal,2500)
+        if ((z===8 || z===12) && (await localImages().catch(()=>null))?.(z,x,y)) return {data:null}
+        const blob = await online(eox+[z,y,x].join('/')+'.jpg',signal,2500)
+        // 备份服务也可能以 200 返回 HTML 或残缺图片，解码失败时仍保留底图。
+        return await render(tile,blob,signal)
       } catch {
         signal.throwIfAborted()
         return {data:null}
       }
     }
   }
+  const get = await localImages()
+  signal.throwIfAborted()
+  const detail = get(z,x,y)
+  if (detail) return render(tile,detail,signal)
   const canvas = new OffscreenCanvas(256,256)
   const ctx = canvas.getContext('2d')
-  if (!full) clip(ctx,tile)
-  if (blob) await draw(ctx,blob,signal,0,0)
-  else await paintLocal(ctx,z,x,y,signal)
+  if (!tile.full) clip(ctx,tile)
+  await paintLocal(ctx,get,z,x,y,signal)
   return {data:canvas.transferToImageBitmap()}
-})
+}
+addProtocol('jjj', imageryTile)
