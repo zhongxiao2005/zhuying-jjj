@@ -1,9 +1,11 @@
 <script setup>
 import { computed, ref, shallowRef, watch, watchEffect } from 'vue'
-import { Crosshair, LocateFixed, X, Trash2, Radar } from '@lucide/vue'
+import { Crosshair, LocateFixed, X, Trash2, Radar, Scan, Pentagon } from '@lucide/vue'
 import { regionAt } from '../../regionalLayers.js'
 import { circle, lookup, validRadius, within, xy } from '../../spatial/nearby.js'
 import { feature, attach } from '../../spatial/layers.js'
+
+import { bounds, same, parseVertices, inside, polygon, rectangle } from '../../spatial/geometry.js'
 
 const props = defineProps({ map:Object, spots:Array, selectedSpot:Object, comparedIds:Array, offline:Boolean })
 const emit = defineEmits(['busy','select','toggle-compare'])
@@ -11,6 +13,16 @@ const open = ref(true)
 const mode = ref('near')
 const draft = ref('')
 const error = ref('')
+const points = ref([])
+const hover = ref(null)
+const manual = ref('')
+const labels = {box:'矩形',poly:'多边形'}
+const preview = computed(() => {
+  if (!points.value.length) return []
+  const p = hover.value && (draft.value!=='box' || points.value.length<2)
+    ? [...points.value,hover.value] : points.value
+  return draft.value==='box' && p.length===2 ? rectangle(p) : p
+})
 const radius = ref(20)
 const picked = ref(null)
 const active = shallowRef(null)
@@ -22,11 +34,15 @@ const ready = computed(() => active.value && !pending.value)
 const rows = computed(() => {
   const a = active.value
   if (!ready.value) return []
+  if (a.vertices) return inside(props.spots,a.vertices).map(spot=>({spot}))
   return within(props.spots,a.center,a.km,features.value)
 })
-const source = computed(() => features.value ? 'PostGIS 椭球' : '球面估算')
+const source = computed(() => labels[active.value?.type] || (features.value ? 'PostGIS 椭球' : '球面估算'))
 
 function cancel() {
+  points.value = []
+  hover.value = null
+  manual.value = ''
   draft.value = ''
   error.value = ''
 }
@@ -48,9 +64,7 @@ function search() {
   }
   const a = {type:'near',center:center.value,km:Number(radius.value)}
   active.value = a
-  props.map.fitBounds(circle(a.center,a.km).reduce((b,[x,y]) =>
-    [[Math.min(b[0][0],x),Math.min(b[0][1],y)],[Math.max(b[1][0],x),Math.max(b[1][1],y)]],
-    [[180,90],[-180,-90]]), {padding:45,maxZoom:15,duration:300})
+  fit(circle(a.center,a.km))
 }
 watch([active,()=>props.offline], async ([a,offline],_,cleanup) => {
   pending.value = false
@@ -69,8 +83,56 @@ watch([active,()=>props.offline], async ([a,offline],_,cleanup) => {
     if (!signal.aborted) pending.value = false
   }
 })
+function fit(vertices) {
+  props.map.fitBounds(bounds(vertices), {padding:50,maxZoom:15,duration:300})
+}
+function start(tool) {
+  cancel()
+  mode.value = tool
+  if (labels[tool]) draft.value = tool
+}
+function undo() {
+  points.value.pop()
+  hover.value = null
+  error.value = ''
+}
+function finish() {
+  const type = draft.value
+  try {
+    const p = points.value
+    if (type==='box' && p.length!==2) throw Error('请点两个对角。')
+    const vertices = polygon(type==='box' ? rectangle(p) : p)
+    active.value = {type,vertices}
+    cancel()
+    fit(vertices)
+  } catch (err) { error.value = err.message }
+}
+function loadPoints() {
+  try {
+    const p = parseVertices(manual.value)
+    if (draft.value==='box' && p.length!==2) throw Error('请录入两个对角。')
+    points.value = p.filter((v,i)=>!same(p[i-1],v))
+    hover.value = null
+    error.value = ''
+    if (p.length>1) fit(p)
+  } catch (err) { error.value = err.message }
+}
+function move(e) {
+  if (draft.value!=='center') hover.value = xy(e.lngLat)
+}
 function click(e) {
   if (e.originalEvent?.button > 0) return
+  if (draft.value!=='center') {
+    const point = xy(e.lngLat)
+    if (draft.value==='box' && points.value.length===2) {
+      error.value = '两个对角已选，请完成或撤销。'
+      return
+    }
+    if (!same(points.value.at(-1),point)) points.value.push(point)
+    hover.value = null
+    error.value = ''
+    return
+  }
   const {lng,lat} = e.lngLat
   if (!regionAt(lng,lat)) {
     error.value = '请在京津冀范围内重新选中心。'
@@ -89,10 +151,12 @@ watch([()=>props.map,draft], ([map,tool],_,cleanup) => {
   canvas.style.cursor = 'crosshair'
   map.doubleClickZoom.disable()
   map.on('click',click)
+  map.on('mousemove',move)
   window.addEventListener('keydown',key)
   cleanup(() => {
     window.removeEventListener('keydown',key)
     map.off('click',click)
+    map.off('mousemove',move)
     if (zoom) map.doubleClickZoom.enable()
     canvas.style.cursor = previous
     emit('busy',false)
@@ -103,9 +167,13 @@ watch([()=>props.map,open], ([map,show],_,cleanup) => {
   const layers = attach(map)
   const stop = watchEffect(() => {
     const a = active.value
+    const ring = a?.vertices || (a ? circle(a.center,a.km) : [])
+    const trace = p => p.length>=3 ? [feature('Polygon',[[...p,p[0]]])] :
+      p.length===2 ? [feature('LineString',p)] : []
     layers.draw({
-      area:a ? [feature('Polygon',[circle(a.center,a.km)])] : [],
-      pins:a ? [feature('Point',xy(a.center))] : [],
+      area:trace(ring),
+      draft:trace(preview.value),
+      pins:[...(a?.center ? [xy(a.center)] : []),...points.value].map(v=>feature('Point',v)),
       hits:rows.value.map(r=>feature('Point',xy(r.spot))),
     })
   })
@@ -121,7 +189,11 @@ watch([()=>props.map,open], ([map,show],_,cleanup) => {
       <button @click="toggle" :aria-label="open?'关闭工具箱':'打开工具箱'"><X v-if="open" :size="17"/><template v-else>打开工具箱</template></button>
     </div>
     <template v-if="open">
-      <nav><button class="on" @click="mode='near'"><Radar :size="16"/>周边</button></nav>
+      <nav><button  :class="{on:mode==='near'}" @click="start('near')"><Radar :size="16"/>周边</button>
+        <button v-for="(label,key) in labels" :key="key" :class="{on:mode===key}" @click="start(key)">
+          <Scan v-if="key==='box'" :size="16"/><Pentagon v-else :size="16"/>{{label}}
+        </button>
+      </nav>
       <section v-if="mode==='near'">
         <div class="line">
           <button :class="{on:!picked}" @click="picked=null;cancel()">当前机位</button>
@@ -140,18 +212,32 @@ watch([()=>props.map,open], ([map,show],_,cleanup) => {
           </div>
         </form>
       </section>
+      <section v-else-if="draft">
+        <b>{{draft==='box'?'点选两个对角':'沿边界依次点选'}} · 已选 {{points.length}} 点</b>
+        <div class="line">
+          <button :disabled="!points.length" @click="undo">撤销</button>
+          <button @click="cancel">取消</button>
+          <button class="primary" @click="finish">完成</button>
+        </div>
+        <details>
+          <summary>坐标录入 · 每行一对经度,纬度</summary>
+          <textarea v-model="manual" aria-label="坐标" rows="3"></textarea>
+          <button @click="loadPoints">替换草稿</button>
+        </details>
+      </section>
+      <button v-else @click="start(mode)">重新绘制{{labels[mode]}}</button>
       <p v-if="error" role="alert">{{error}}</p>
       <p v-if="pending">正在检索…</p>
       <p v-else-if="!active" class="muted">尚未分析 · 请先选择范围</p>
       <template v-else>
         <div class="line"><b>命中 {{rows.length}} 个机位</b><small>{{source}}</small></div>
-        <small>{{active.center.name || '地图中心'}} · {{active.km}} 公里</small>
+        <small v-if="active.center">{{active.center.name || '地图中心'}} · {{active.km}} 公里</small>
         <p v-if="!rows.length" class="muted">范围内没有符合筛选条件的机位。</p>
         <div class="result" v-for="{spot,km} in rows" :key="spot.id">
           <button class="locate" :disabled="!!draft" @click="emit('select',spot)">
             <LocateFixed :size="16"/>#{{spot.id}} {{spot.name}}
           </button>
-          <small>{{km.toFixed(1)}} km</small>
+          <small v-if="km!=null">{{km.toFixed(1)}} km</small>
           <button :disabled="spot.temporary || (comparedIds.length>=3 && !comparedIds.includes(spot.id))"
             @click="emit('toggle-compare',spot)">{{comparedIds.includes(spot.id)?'移除':'对比'}}</button>
         </div>
@@ -169,6 +255,7 @@ watch([()=>props.map,open], ([map,show],_,cleanup) => {
 .tools button:disabled{opacity:0.45;cursor:default}.tools button:hover:enabled,.tools button.on{background:#d7f5ed;color:#046a5a}
 .tools button.primary{background:#007766;color:white;flex:1}.tools button.primary:hover{background:#035c50}
 .tools input,.tools textarea{cursor:text;background:white;border:1px solid #ccd9db;min-width:0;width:45%}
+.tools summary{cursor:pointer;color:#156957}.tools textarea{box-sizing:border-box;width:100%;resize:vertical}
 nav{margin:18px 0}nav button{flex:1}
 .tools section{background:#f7f9fa;padding:14px;border:1px solid #dfe8ea;border-radius:13px;margin-bottom:20px}
 .tools section :last-child{margin-bottom:0}
