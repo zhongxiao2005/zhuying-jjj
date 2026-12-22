@@ -1,0 +1,79 @@
+import { hour, bestWindow } from './time.js'
+
+export const tripKinds = {
+  sunset: {key:'sunset', theme:'日落', label:'当日日落'},
+  sunrise: {key:'sunrise', theme:'日出', label:'次日日出'},
+  stars: {key:'night', theme:'星空', label:'当晚星空'},
+}
+
+export function tripKind(mode, visible = false) {
+  const kind = tripKinds[mode]
+  if (!visible || (mode !== 'sunrise' && mode !== 'sunset')) return kind
+  return { ...kind, visible: true, label: kind.label + ' · 地形可见' }
+}
+
+// 新接口用 null 明确表示没有可见时段。旧接口缺少该字段，不能将它误读成山体遮挡。
+export function visibleWindowHint(report, mode) {
+  if (mode !== 'sunrise' && mode !== 'sunset') return ''
+  const slots = report?.items?.map(item => item.windows?.[mode]).filter(Boolean) ?? []
+  const missing = slots.filter(slot => !Object.hasOwn(slot, 'visible_window')).length
+  if (!missing) return ''
+  return missing === slots.length
+    ? '当前后端版本未提供可见分钟窗口，请关闭重选或更新后端。'
+    : '部分机位缺少可见分钟窗口字段，已从重选结果中排除。'
+}
+
+export function matches(spot, filters) {
+  const words = filters.text.trim().toLowerCase().split(/\s+/)
+  const fields = [spot.name, spot.region, spot.target, ...spot.themes].join(' ').toLowerCase()
+  return (filters.region === '全部' || spot.region === filters.region)
+    && !(filters.hideUncertain && spot.station?.needs_check)
+    && filters.themes.every(t => spot.themes.includes(t))
+    && spot.bortle <= filters.bortle && words.every(word => fields.includes(word))
+}
+
+// 只在同一月合成中比较卫星向上辐亮度，零值也是观测。相同显示值优先观测夜数较多者。
+export function byNightlight(spots) {
+  const periods = spots.map(s => s.nightlight?.period).filter(Boolean).sort()
+  const period = periods.at(-1)
+  return spots.map(spot => {
+    const n = spot.nightlight
+    const valid = n?.period && n.period === period && n.quality === 'valid'
+      && n.nights >= 3 && Number.isFinite(n.radiance)
+    const light = valid ? Number(n.radiance.toFixed(2)) : null
+    return {spot, light, label: valid ? light.toFixed(2)
+      : n?.quality === 'low' ? '样本少' : n?.period && n.period !== period ? '月份不同' : '缺测'}
+  }).sort((a,b) => {
+    if (a.light == null || b.light == null) return Number(a.light == null) - Number(b.light == null)
+    return a.light - b.light || b.spot.nightlight.nights - a.spot.nightlight.nights
+  })
+}
+
+// 混合题材时可统一按日景或星空排序。未获得有效预报的机位仅供点选，不参与排名。
+export function sortedSpots(spots, report, ms, mode, now = Date.now(), start = Date.parse(report?.start), sunFilter = '') {
+  const index = Math.floor(ms / hour) - Math.floor(Date.parse(report?.start) / hour)
+  const trip = tripKind(mode, sunFilter === 'visible')
+  const midpointOnly = sunFilter === 'midpoint' && (mode === 'sunrise' || mode === 'sunset')
+  const byId = new Map(report?.items?.map(item => [item.id, item]))
+  const rows = spots.map(spot => {
+    const item = byId.get(spot.id)
+    if (trip) {
+      // 重选在整个黄金时段内计算，可能落在原榜单窗口以外，不能先筛掉原中点被挡的机位。
+      const original = item?.windows?.[trip.key]
+      const slot = trip.visible ? original?.visible_window : original
+      const period = Date.parse(item?.expires_at) > now ? bestWindow(slot,start) : null
+      if (!Number.isFinite(period?.score)) return trip.visible || midpointOnly ? null : {spot, score:null}
+      if (midpointOnly && slot.terrain_status !== 'visible') return null
+      // 榜单与详情用同一中点，字段不一致时不推荐该窗口。
+      if (trip.visible && (slot.terrain_status !== 'visible' || period.score < 0 || period.score > 100
+          || !Number.isInteger(slot.visible_minutes) || slot.visible_minutes !== period.visibleMinutes
+          || Date.parse(slot.midpoint) !== period.target)) return null
+      return {spot, score:period.score, period, trip, slot}
+    }
+    const field = mode === 'auto' ? (spot.themes.includes('星空') ? 'night' : 'day') : mode
+    const value = Date.parse(item?.expires_at) > now ? item?.[field]?.[index] : null
+    const score = Number.isFinite(value) ? value : null
+    return {spot, score}
+  })
+  return rows.filter(Boolean).sort((a,b) => (b.score ?? -1) - (a.score ?? -1))
+}

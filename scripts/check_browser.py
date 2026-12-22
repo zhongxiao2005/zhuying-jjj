@@ -1,0 +1,100 @@
+"""为浏览器验收创建隔离数据库与本地服务。先构建前端，node 侧需能加载 playwright-core。"""
+import asyncio
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from unittest.mock import patch
+from uuid import uuid4
+
+import uvicorn
+from fastapi.staticfiles import StaticFiles
+from psycopg2 import sql
+from psycopg2.extensions import make_dsn, parse_dsn
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'backend'))
+from app import spatial, weather
+from app.db import cursor
+from app.main import app
+from seed import seed
+
+
+def check_sun_trip(target, schema):
+    # 仅在本次隔离库提供一条模拟预报。固定拍摄日期，其余查询、评分、山脊及缓存路径照常执行。
+    first = datetime(2026, 12, 22, 2, tzinfo=weather.BJ)
+    with cursor() as cur:
+        cur.execute("SELECT current_schema() AS name")
+        if not schema.startswith("ui_zhuying_") or cur.fetchone()["name"] != schema:
+            raise RuntimeError("拍摄窗口测试仅允许使用隔离库")
+        spot = spatial.get_spot(1)
+        rows = []
+        for i in range(61):
+            when = first + i * weather.HOUR
+            low = 40 if when.hour == 8 else 0
+            rows.append({**weather._sample(spot, when), "cloud_low": low, "cloud_mid": 40, "cloud_high": 40,
+                         "cloud_cover": 65 + low // 2, "wind_speed": 8, "visibility": 25})
+        weather._write_cache(cur, spot, rows, None, datetime.now(weather.BJ))
+    with patch.object(weather, "_availability", return_value=(True, None)):
+        subprocess.run(["node", str(ROOT / "scripts/check_sun_trip.cjs"), target],
+                       check=True, cwd=ROOT, timeout=90)
+
+
+def run():
+    driver = ROOT / ".tools/browser-test/node_modules"
+    if (driver / "playwright-core/package.json").exists():
+        os.environ["NODE_PATH"] = str(driver)
+    app.mount("/", StaticFiles(directory=ROOT / "frontend/dist", html=True))
+    os.environ["WEATHER_OFFLINE"] = "1"
+    url = os.environ["DATABASE_URL"]
+    if parse_dsn(url).get("host") != "127.0.0.1" or parse_dsn(url).get("hostaddr") not in (None, "127.0.0.1"):
+        raise RuntimeError("仅允许在本机测试")
+    schema = "ui_zhuying_" + uuid4().hex
+    with cursor() as cur:
+        cur.execute("SELECT public.postgis_lib_version()")
+        cur.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+    try:
+        os.environ["DATABASE_URL"] = make_dsn(url, options=f"-csearch_path={schema},public")
+        with cursor() as cur:
+            cur.execute("SELECT current_schema() AS name")
+            if cur.fetchone()["name"] != schema:
+                raise RuntimeError("测试 schema 未生效")
+        seed()
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            target = f"http://127.0.0.1:{sock.getsockname()[1]}/"
+            server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+            def serve():
+                # Windows 默认的异步管道在浏览器取消瓦片请求时可能报 10054。
+                # 这里仅处理测试 HTTP 套接字，显式使用选择器事件循环。
+                with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as loop:
+                    loop.run(server.serve(sockets=[sock]))
+            thread = threading.Thread(target=serve, daemon=True)
+            thread.start()
+            try:
+                for _ in range(100):
+                    if server.started:
+                        break
+                    time.sleep(0.05)
+                if not server.started:
+                    raise RuntimeError("隔离服务启动失败")
+                for suite in ("check_browser.cjs", "check_mobile.cjs", "check_scenes.cjs", "check_map.cjs",
+                              "check_refresh.cjs", "check_private_weather.cjs"):
+                    subprocess.run(["node", str(ROOT / "scripts" / suite), target],
+                                   check=True, cwd=ROOT, timeout=150)
+                check_sun_trip(target, schema)
+            finally:
+                server.should_exit = True
+                thread.join(8)
+    finally:
+        os.environ["DATABASE_URL"] = url
+        with cursor() as cur:
+            cur.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+
+
+if __name__ == "__main__":
+    run()

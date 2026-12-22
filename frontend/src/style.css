@@ -1,0 +1,139 @@
+/* 原型布局。颜色与尺寸集中在这里，图表和单个面板的内部排版留在对应组件。 */
+:root {
+  color-scheme:dark;
+  --gold:#D4A574; --blue:#54c7ff; --muted:#a9b7c8; --line:rgba(255,255,255,.14);
+  --gap:22px; --top:82px; --bottom:176px;
+  font:14px/1.5 "Microsoft YaHei UI","PingFang SC",sans-serif;
+  color:#f7f9ff; background:#122330;
+}
+* { box-sizing:border-box }
+body,h1,h2,p { margin:0 }
+body { overflow:hidden }
+button,input,select { font:inherit; color:inherit }
+button { border:0; background:transparent; padding:0; cursor:pointer }
+button:not(:disabled):hover { color:var(--gold) }
+button:disabled { cursor:default; opacity:.5 }
+button:focus-visible, select:focus-visible { outline:2px solid var(--blue) }
+select, input:not([type=range],[type=checkbox]) {
+  background:#182431; border:1px solid var(--line); border-radius:8px; padding:8px; width:100%; min-width:0;
+}
+input { accent-color:var(--gold); margin:0 }
+input[type=range] { width:100%; cursor:pointer }
+svg.lucide { width:17px; height:17px; flex:none }
+.globe,.markers,.ui { position:fixed; inset:0 }
+.globe.picking canvas { cursor:crosshair }
+.markers,.ui { pointer-events:none }
+.ui > *, .marker { pointer-events:auto }
+.glass { border:1px solid var(--line); background:rgba(10,18,30,.87); backdrop-filter:blur(16px);
+  border-radius:18px; box-shadow:0 5px 28px #03081436; }
+.row,.btn,.brand,.actions,.choices,.filter-head,.layers label,.time-head,.shortcuts,
+.shortcuts button,.pick-hint { display:flex; align-items:center; gap:8px }
+.row { justify-content:space-between }
+.btn { border-radius:10px; padding:10px 15px; font-weight:500; border:1px solid var(--line) }
+.btn.primary,.time-head .play { background:var(--gold); color:#1b1c1e; font-weight:600 }
+.btn.primary:not(:disabled):hover,.time-head .play:hover { color:#111; background:#E8C9A0 }
+.brand,.actions,.filters,.detail,.reopen,.timeline,.map-tools,.map-status { position:absolute }
+.brand { top:var(--gap); left:var(--gap); text-shadow:0 2px 8px #000,0 0 14px #000; pointer-events:none }
+.brand svg { color:var(--gold); width:34px; height:34px; filter:drop-shadow(0 1px 5px #0008) }
+h1 { font-size:23px; letter-spacing:2px }
+.brand span { font-size:12px; margin-left:6px; padding:3px 8px; border-radius:6px; background:#07141ca8 }
+.actions { right:var(--gap); top:var(--gap); gap:10px }
+.actions .pano-gallery { gap:4px; color:var(--gold) }
+@media (max-width:1020px) {
+  .pano-gallery span, .pano-gallery svg { display:none }
+}
+@media (max-width:405px) {
+  .actions .btn { padding-inline:6px }
+  .actions svg { display:none }
+}
+.actions [aria-pressed=true] { color:var(--gold) }
+.filters,.detail,.reopen { top:var(--top); max-height:calc(100dvh - var(--top) - var(--bottom)); overflow:auto; scrollbar-width:thin }
+.detail,.reopen { right:var(--gap); width:310px }
+.reopen { width:auto }
+.filters { left:var(--gap); width:245px; padding:15px 16px; font-size:13px }
+.filter-head { width:100%; font-size:15px; font-weight:600 }
+.filter-head svg:first-child,.filters small { color:var(--gold) }
+.filter-head svg:last-child,.layers-head svg:last-child { margin-left:auto }
+.filter-body select,.filters .row { margin-top:14px }
+.filters .scale { margin:0; color:var(--muted); font-size:11px }
+.filters input[type=range] { display:block; margin:8px 0 }
+.reset { font-size:12px; color:var(--muted) }
+.reset svg { width:12px; height:12px; margin-right:4px }
+.choices { margin-top:8px; flex-wrap:wrap; gap:6px }
+.choices button { padding:5px 9px; border:1px solid var(--line); border-radius:7px; font-size:12px }
+.choices [aria-pressed=true] { background:#D4A57421; border-color:#D4A57466; color:var(--gold) }
+.region button { flex:1 }
+.filters .layers-head { width:100%; padding-top:13px; border-top:1px solid var(--line); font-weight:600 }
+.layers { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; font-size:12px }
+.marker { position:absolute; transform:translate(-50%,-50%); width:26px; height:26px; border-radius:50% }
+.marker i { display:block; margin:auto; width:12px; height:12px; border-radius:50%; border:2px solid #fff;
+  background:var(--blue); box-shadow:0 0 0 6px #38bdf831,0 2px 7px #000 }
+.marker span { position:absolute; bottom:30px; left:50%; transform:translateX(-50%);
+  white-space:nowrap; font-size:13px; background:#061522c9; border-radius:6px; padding:4px 9px }
+.marker.dot-only:not(:hover,:focus) span { display:none }
+.marker.selected,.marker:hover { z-index:1 }
+.marker.selected span,.marker:hover span { color:var(--gold); font-weight:600; border:1px solid #D4A574a8 }
+.marker.selected i { width:17px; height:17px; background:var(--gold); box-shadow:0 0 0 7px #D4A5745c,0 0 22px var(--gold) }
+.ui { z-index:2 }
+.map-tools { display:flex; bottom:var(--bottom); left:var(--gap); overflow:hidden; border-radius:12px }
+.map-tools button { width:38px; height:37px; display:grid; place-items:center }
+.map-tools button+button { border-left:1px solid var(--line) }
+.map-status { bottom:4px; right:8px; font-size:11px; text-shadow:0 1px 3px #000; background:#07121cb0;
+  border-radius:4px; padding:2px 7px; max-width:70vw; pointer-events:none }
+.timeline { width:min(910px,100% - 44px); left:50%; transform:translateX(-50%); bottom:30px; padding:14px 22px 12px;
+  font-variant-numeric:tabular-nums }
+.time-head { gap:12px }
+.time-head strong { font-size:24px; line-height:1; font-weight:600 }
+.time-head span,.ticks { color:var(--muted); font-size:12px }
+.play { border-radius:50%; width:34px; height:34px; display:grid; place-items:center }
+.shortcuts { margin-left:auto; gap:16px }
+.shortcuts button { font-size:13px; gap:5px }
+.shortcuts svg,.event svg { color:var(--gold); width:15px; height:15px }
+.shortcuts button:nth-last-child(-n+2) svg { color:var(--blue) }
+.time-track { position:relative; padding-top:19px }
+.event { position:absolute; top:2px; transform:translateX(-50%) }
+.time-track input { display:block; height:16px }
+.ticks { margin-top:3px; display:flex; justify-content:space-between; font-size:11px }
+.backdrop,.pick-hint { position:fixed; z-index:10 }
+.backdrop { inset:0; display:grid; place-items:center; background:#04091173 }
+.add-spot { width:min(400px, 100% - 26px); max-height:90dvh; overflow:auto; padding:22px }
+.add-spot p { margin:10px 0; font-size:12px; color:var(--muted) }
+.add-spot label { display:block; font-size:13px }
+.add-spot input,.add-spot select { margin-top:5px }
+.fields { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:14px 0 22px }
+.pick-hint { top:20px; left:50%; transform:translateX(-50%); padding:10px 15px; white-space:nowrap }
+
+/* 地图工具始终留在面板下方，图层列表较长时只滚动筛选面板。 */
+.filters { max-height:calc(100dvh - var(--top) - var(--bottom) - 50px) }
+@media (max-height:800px) {
+  .filter-body select,.filters .row { margin-top:8px }
+  .choices button { padding-block:3px }
+}
+@media (max-width:740px) {
+  :root { --gap:10px; --top:64px; --bottom:178px }
+  .timeline { width:calc(100% - 20px); padding:9px 12px }
+  .time-head { flex-wrap:wrap; gap:7px }
+  .shortcuts { width:100%; justify-content:space-between; gap:3px }
+  .shortcuts button { font-size:12px; gap:3px }
+  .ticks span:nth-child(even) { display:none }
+  .brand { gap:5px }
+  .brand svg { width:24px; height:24px }
+  .brand span { position:absolute; top:27px; margin:0; padding:0 4px; font-size:10px; white-space:nowrap }
+  h1 { font-size:17px; letter-spacing:0 }
+  .actions,.btn { gap:4px }
+  .btn { padding:8px; font-size:12px }
+}
+@media (max-width:610px) {
+  .filters { padding:10px 12px }
+  .filters:not(:has(.filter-body)) { width:172px; padding:8px }
+  .filter-head { font-size:13px; gap:4px; white-space:nowrap }
+  .reopen { display:block; max-width:calc(100% - 200px); text-overflow:ellipsis; white-space:nowrap }
+  .reopen svg { vertical-align:middle; margin-right:4px }
+  .detail { top:calc(var(--top) + 50px); max-height:calc(100dvh - var(--top) - var(--bottom) - 100px) }
+  .ui:has(.filter-body) :is(.detail,.reopen) { visibility:hidden }
+}
+@media (max-width:360px) {
+  .actions svg,.shortcuts svg { display:none }
+  .detail { width:calc(100% - 20px) }
+}
+

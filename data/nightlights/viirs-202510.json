@@ -1,0 +1,109 @@
+{
+  "title": "京津冀 VIIRS 逐夜辐亮度月中位数",
+  "period": "2025-10",
+  "timezone": "Asia/Shanghai",
+  "satellite": "Suomi NPP VIIRS DNB",
+  "units": "nW cm⁻² sr⁻¹",
+  "attribution": "World Bank – Light Every Night / NOAA NCEI / University of Michigan",
+  "source": "https://registry.opendata.aws/wb-light-every-night/",
+  "quality_reference": "https://worldbank.github.io/OpenNightLights/wb-light-every-night-readme.html",
+  "license_as_listed": "World Bank Open Database License (ODbL)",
+  "license_link_as_listed": "https://creativecommons.org/licenses/by/4.0/",
+  "archive_accessed": "2026-12-22",
+  "method": "选取北京时间 2025 年 10 月每天 00:00–03:59 开始的夜轨切片，仅保留晴空、无月光、夜间、无杂散光且没有闪电或高能粒子标记的可用观测。重叠轨道先按夜取均值，再对当月有效夜取中位数。",
+  "limitations": "单月历史卫星向上辐亮度，非地面天空亮度或 Bortle 实测，非实时。未校正雪、气溶胶、火点、临时照明或视角影响。低值可能受噪声影响。少于 3 个有效夜的像元需谨慎使用。",
+  "mask": "项目 DataV 京津冀外轮廓，按像元中心裁剪",
+  "mask_file_sha256": "66aa356a94919e07a0960179cce20c8ba8c9216a7085c635d0feceff32ebf196",
+  "width": 1540,
+  "height": 1579,
+  "crs": "EPSG:4326",
+  "bounds_wsen": [
+    113.46041666666666,
+    36.04375,
+    119.87708333333333,
+    42.62291666666667
+  ],
+  "pixels_per_degree": 240,
+  "binary": {
+    "order": "row-major north to south, west to east",
+    "bands": [
+      "float32 little-endian radiance, NaN if missing",
+      "uint8 number of valid nights, 0 if missing, 255 outside region"
+    ]
+  },
+  "overlay": {
+    "coordinates": [
+      [
+        113.46041666666666,
+        42.62291666666667
+      ],
+      [
+        119.87708333333333,
+        42.62291666666667
+      ],
+      [
+        119.87708333333333,
+        36.04375
+      ],
+      [
+        113.46041666666666,
+        36.04375
+      ]
+    ],
+    "crs": "EPSG:3857",
+    "ramp": {
+      "0": [
+        29,
+        52,
+        107,
+        28
+      ],
+      "0.5": [
+        50,
+        117,
+        180,
+        58
+      ],
+      "2": [
+        136,
+        124,
+        166,
+        98
+      ],
+      "5": [
+        231,
+        109,
+        67,
+        139
+      ],
+      "15": [
+        255,
+        155,
+        57,
+        172
+      ],
+      "50": [
+        255,
+        218,
+        113,
+        204
+      ],
+      "100": [
+        255,
+        250,
+        221,
+        230
+      ]
+    },
+    "notes": "色标仅作对数亮度显示，负辐亮度按零着色，有效观测少于 3 夜时透明度减半。无观测或界外完全透明。"
+  },
+  "valid_fraction": 0.9992495818935703,
+  "sha256": {
+    "viirs-202510.bin.gz": "3897e26e38f00e7073bff1b5327c5507a00b1c14bc93bb3b2390b9ed8113afd9",
+    "viirs-202510.png": "148f9732eb25e82d0d0ed9b490a83b3c788905fa8ca7fd483715ea41c12a20c0",
+    "viirs-202510.tif": "0f20c83fdf08aa170aa11baa370ebd8ac9916126cef7c3a5e09b6789cb783f6c",
+    "viirs-202510-nights.tif": "2c0e428f41f3f1190117aa02864e2d81f5e4fd6e35691304a29c92a691872875",
+    "viirs-202510-sources.json": "65631af71e6c9fdaab16befab3722eea6fa55b8ca11f54b91952a9f68c95fbcc",
+    "viirs-202510-checks.json": "9dff82736137cc66cbe889b9fa601f2144e510389d080a7f73d2d1e79c7a3213"
+  }
+}
