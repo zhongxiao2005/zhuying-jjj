@@ -1,0 +1,384 @@
+{
+  "schema": "zhuying.spatial.v1",
+  "baseline": "V38",
+  "scope": "仅 29 个内置机位。坐标 WGS84 [经度, 纬度]。未写明筛选时为全部。",
+  "sphere_radius_m": 6371000,
+  "tolerance": {
+    "distance_m": 0.1,
+    "area_m2": 1,
+    "azimuth_deg": 0.1,
+    "ground_m": 0.1
+  },
+  "notes": [
+    "S1 分别对照 PostGIS 和离线球面，按距离、ID 升序。距离保留到 0.000001 km，不能用展示值判定边界。",
+    "S2、S4 的 ID 按集合核对。统计中的海拔采用档案 elevation。",
+    "S4 的 null 表示无可核实信息。离线示例不提供外站档案，按未知处理。"
+  ],
+  "cases": [
+    {
+      "id": "S1-guomao",
+      "input": {
+        "center_id": 7,
+        "radius_km": 20,
+        "themes": []
+      },
+      "expected": {
+        "postgis": [
+          {
+            "id": 28,
+            "distance_km": 5.554253
+          },
+          {
+            "id": 6,
+            "distance_km": 6.079178
+          },
+          {
+            "id": 27,
+            "distance_km": 18.780271
+          }
+        ],
+        "offline_sphere": [
+          {
+            "id": 28,
+            "distance_km": 5.540957
+          },
+          {
+            "id": 6,
+            "distance_km": 6.066057
+          },
+          {
+            "id": 27,
+            "distance_km": 18.754426
+          }
+        ]
+      }
+    },
+    {
+      "id": "S1-small",
+      "input": {
+        "center_id": 7,
+        "radius_km": 5,
+        "themes": []
+      },
+      "expected": {
+        "postgis": [],
+        "offline_sphere": []
+      }
+    },
+    {
+      "id": "S1-theme",
+      "input": {
+        "center_id": 7,
+        "radius_km": 20,
+        "themes": [
+          "古建"
+        ]
+      },
+      "expected": {
+        "postgis": [
+          {
+            "id": 28,
+            "distance_km": 5.554253
+          },
+          {
+            "id": 27,
+            "distance_km": 18.780271
+          }
+        ],
+        "offline_sphere": [
+          {
+            "id": 28,
+            "distance_km": 5.540957
+          },
+          {
+            "id": 27,
+            "distance_km": 18.754426
+          }
+        ]
+      }
+    },
+    {
+      "id": "S1-dongling",
+      "input": {
+        "center_id": 1,
+        "radius_km": 20,
+        "themes": []
+      },
+      "expected": {
+        "postgis": [
+          {
+            "id": 3,
+            "distance_km": 16.983131
+          }
+        ],
+        "offline_sphere": [
+          {
+            "id": 3,
+            "distance_km": 16.997033
+          }
+        ]
+      }
+    },
+    {
+      "id": "S1-xiaowutai",
+      "input": {
+        "center_id": 9,
+        "radius_km": 20,
+        "themes": []
+      },
+      "expected": {
+        "postgis": [],
+        "offline_sphere": []
+      }
+    },
+    {
+      "id": "S2-rectangle",
+      "input": {
+        "bbox": [116.25, 39.89, 116.5, 40.05]
+      },
+      "expected": {
+        "ids": [6, 7, 27, 28]
+      }
+    },
+    {
+      "id": "S2-boundary",
+      "input": {
+        "bbox": [116.394, 39.900977, 116.462, 39.925]
+      },
+      "expected": {
+        "ids": [6, 7, 28]
+      }
+    },
+    {
+      "id": "S2-concave",
+      "input": {
+        "vertices": [
+          [116.25, 39.89],
+          [116.42, 39.89],
+          [116.42, 39.92],
+          [116.5, 39.92],
+          [116.5, 40.05],
+          [116.25, 40.05]
+        ]
+      },
+      "expected": {
+        "ids": [6, 27, 28],
+        "reverse_ids": [6, 27, 28]
+      }
+    },
+    {
+      "id": "S2-self-intersection",
+      "input": {
+        "vertices": [
+          [116, 39],
+          [116.01, 39.01],
+          [116.01, 39],
+          [116, 39.01]
+        ]
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "S3-segment",
+      "input": {
+        "points": [
+          [116, 39],
+          [116.01, 39]
+        ]
+      },
+      "expected": {
+        "sphere": {
+          "distance_m": 864.15,
+          "azimuth_deg": 89.9969
+        },
+        "postgis_sightline": {
+          "distance_m": 866.3,
+          "azimuth_deg": 89.9969
+        },
+        "ground": {
+          "elevation_m": [10.9, 9.2],
+          "delta_m": -1.7,
+          "reverse_delta_m": 1.7
+        }
+      }
+    },
+    {
+      "id": "S3-polyline",
+      "input": {
+        "points": [
+          [116, 39],
+          [116.01, 39],
+          [116.01, 39.01]
+        ]
+      },
+      "expected": {
+        "sphere": {
+          "distance_m": 1976.1,
+          "azimuth_deg_by_segment": [89.9969, 0]
+        }
+      }
+    },
+    {
+      "id": "S3-polygon",
+      "input": {
+        "vertices": [
+          [116, 39],
+          [116.01, 39],
+          [116.01, 39.01],
+          [116, 39.01]
+        ]
+      },
+      "expected": {
+        "sphere": {
+          "perimeter_m": 3952.07,
+          "area_m2": 960819.58,
+          "reverse_same": true
+        }
+      }
+    },
+    {
+      "id": "S3-same-point",
+      "input": {
+        "points": [
+          [116, 39],
+          [116, 39]
+        ]
+      },
+      "expected": {
+        "sphere": {
+          "distance_m": 0,
+          "azimuth_deg": null
+        }
+      }
+    },
+    {
+      "id": "S4-all",
+      "input": {
+        "scope": "all_builtin"
+      },
+      "expected": {
+        "count": 29,
+        "region": {
+          "北京": 10,
+          "河北": 15,
+          "天津": 4
+        },
+        "themes": {
+          "日出": 16,
+          "云海": 6,
+          "星空": 8,
+          "长城": 4,
+          "峡谷": 3,
+          "蓝调": 8,
+          "都市": 5,
+          "日落": 8,
+          "雪山": 1,
+          "森林": 1,
+          "草原": 1,
+          "海景": 3,
+          "水景": 4,
+          "山景": 5,
+          "古建": 7,
+          "园林": 1
+        },
+        "bortle_B1_to_B9": [0, 3, 4, 9, 4, 2, 1, 2, 4],
+        "elevation_m": {
+          "min": 5,
+          "max": 2882,
+          "mean": 721.86,
+          "missing": 0
+        },
+        "api_catalog": {
+          "photo": 26,
+          "panorama": 3,
+          "online_panorama": 5,
+          "covered_unique": 29
+        },
+        "offline_demo": {
+          "photo": 26,
+          "panorama": 3,
+          "online_panorama": null,
+          "covered_unique": 29
+        },
+        "export_enabled": true,
+        "online_panorama_ids": [1, 2, 9, 16, 18]
+      }
+    },
+    {
+      "id": "S4-beijing",
+      "input": {
+        "ids": [6, 7, 27, 28, 7]
+      },
+      "expected": {
+        "count": 4,
+        "region": {
+          "北京": 4
+        },
+        "themes": {
+          "蓝调": 3,
+          "都市": 3,
+          "日落": 2,
+          "水景": 1,
+          "古建": 2,
+          "园林": 1
+        },
+        "bortle_B1_to_B9": [0, 0, 0, 0, 0, 0, 0, 0, 4],
+        "elevation_m": {
+          "min": 54,
+          "max": 120,
+          "mean": 79.25,
+          "missing": 0
+        },
+        "api_catalog": {
+          "photo": 2,
+          "panorama": 2,
+          "online_panorama": 0,
+          "covered_unique": 4
+        },
+        "offline_demo": {
+          "photo": 2,
+          "panorama": 2,
+          "online_panorama": null,
+          "covered_unique": 4
+        },
+        "export_enabled": true,
+        "csv_ids": [6, 7, 27, 28],
+        "geojson_ids": [6, 7, 27, 28],
+        "point_7": [116.462, 39.909]
+      }
+    },
+    {
+      "id": "S4-empty",
+      "input": {
+        "ids": []
+      },
+      "expected": {
+        "count": 0,
+        "region": {},
+        "themes": {},
+        "bortle_B1_to_B9": [0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "elevation_m": {
+          "min": null,
+          "max": null,
+          "mean": null,
+          "missing": 0
+        },
+        "api_catalog": {
+          "photo": 0,
+          "panorama": 0,
+          "online_panorama": 0,
+          "covered_unique": 0
+        },
+        "offline_demo": {
+          "photo": 0,
+          "panorama": 0,
+          "online_panorama": null,
+          "covered_unique": 0
+        },
+        "export_enabled": false
+      }
+    }
+  ]
+}

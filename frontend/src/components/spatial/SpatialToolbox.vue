@@ -1,0 +1,180 @@
+<script setup>
+import { computed, ref, shallowRef, watch, watchEffect } from 'vue'
+import { Crosshair, LocateFixed, X, Trash2, Radar } from '@lucide/vue'
+import { regionAt } from '../../regionalLayers.js'
+import { circle, lookup, validRadius, within, xy } from '../../spatial/nearby.js'
+import { feature, attach } from '../../spatial/layers.js'
+
+const props = defineProps({ map:Object, spots:Array, selectedSpot:Object, comparedIds:Array, offline:Boolean })
+const emit = defineEmits(['busy','select','toggle-compare'])
+const open = ref(true)
+const mode = ref('near')
+const draft = ref('')
+const error = ref('')
+const radius = ref(20)
+const picked = ref(null)
+const active = shallowRef(null)
+const pending = ref(false)
+const features = shallowRef(null)
+const center = computed(() => picked.value || props.selectedSpot)
+watch(() => props.selectedSpot?.id, () => { picked.value = null })
+const ready = computed(() => active.value && !pending.value)
+const rows = computed(() => {
+  const a = active.value
+  if (!ready.value) return []
+  return within(props.spots,a.center,a.km,features.value)
+})
+const source = computed(() => features.value ? 'PostGIS 椭球' : '球面估算')
+
+function cancel() {
+  draft.value = ''
+  error.value = ''
+}
+function clear() {
+  cancel()
+  active.value = null
+  picked.value = null
+}
+function toggle() {
+  clear()
+  open.value = !open.value
+}
+function search() {
+  cancel()
+  if (!center.value || !validRadius(radius.value)) {
+    active.value = null
+    error.value = '请选择中心，半径需大于 0 且不超过 1500 公里。'
+    return
+  }
+  const a = {type:'near',center:center.value,km:Number(radius.value)}
+  active.value = a
+  props.map.fitBounds(circle(a.center,a.km).reduce((b,[x,y]) =>
+    [[Math.min(b[0][0],x),Math.min(b[0][1],y)],[Math.max(b[1][0],x),Math.max(b[1][1],y)]],
+    [[180,90],[-180,-90]]), {padding:45,maxZoom:15,duration:300})
+}
+watch([active,()=>props.offline], async ([a,offline],_,cleanup) => {
+  pending.value = false
+  features.value = null
+  if (a?.type !== 'near' || offline || a.center.id == null || a.center.temporary) return
+  const controller = new AbortController()
+  const signal = controller.signal
+  cleanup(() => controller.abort())
+  pending.value = true
+  try {
+    const result = await lookup(a.center,a.km,signal)
+    if (!signal.aborted) features.value = result
+  } catch (err) {
+    if (!signal.aborted) error.value = err.message
+  } finally {
+    if (!signal.aborted) pending.value = false
+  }
+})
+function click(e) {
+  if (e.originalEvent?.button > 0) return
+  const {lng,lat} = e.lngLat
+  if (!regionAt(lng,lat)) {
+    error.value = '请在京津冀范围内重新选中心。'
+    return
+  }
+  picked.value = {lng,lat}
+  search()
+}
+watch([()=>props.map,draft], ([map,tool],_,cleanup) => {
+  if (!tool || !map) return
+  const zoom = map.doubleClickZoom.isEnabled()
+  const canvas = map.getCanvas()
+  const previous = canvas.style.cursor
+  function key(e) { if (e.key === 'Escape') cancel() }
+  emit('busy',true)
+  canvas.style.cursor = 'crosshair'
+  map.doubleClickZoom.disable()
+  map.on('click',click)
+  window.addEventListener('keydown',key)
+  cleanup(() => {
+    window.removeEventListener('keydown',key)
+    map.off('click',click)
+    if (zoom) map.doubleClickZoom.enable()
+    canvas.style.cursor = previous
+    emit('busy',false)
+  })
+})
+watch([()=>props.map,open], ([map,show],_,cleanup) => {
+  if (!map || !show) return
+  const layers = attach(map)
+  const stop = watchEffect(() => {
+    const a = active.value
+    layers.draw({
+      area:a ? [feature('Polygon',[circle(a.center,a.km)])] : [],
+      pins:a ? [feature('Point',xy(a.center))] : [],
+      hits:rows.value.map(r=>feature('Point',xy(r.spot))),
+    })
+  })
+  cleanup(() => { stop(); layers.remove() })
+}, {immediate:true})
+</script>
+
+<template>
+  <aside class="tools">
+    <div class="line">
+      <h2>空间分析工具箱</h2>
+      <button v-if="open" @click="clear"><Trash2 :size="14"/>清除</button>
+      <button @click="toggle" :aria-label="open?'关闭工具箱':'打开工具箱'"><X v-if="open" :size="17"/><template v-else>打开工具箱</template></button>
+    </div>
+    <template v-if="open">
+      <nav><button class="on" @click="mode='near'"><Radar :size="16"/>周边</button></nav>
+      <section v-if="mode==='near'">
+        <div class="line">
+          <button :class="{on:!picked}" @click="picked=null;cancel()">当前机位</button>
+          <button :class="{on:picked || draft}" @click="cancel();draft='center'"><Crosshair :size="15"/>地图选中心</button>
+        </div>
+        <p>{{draft?'单击地图设置中心，Esc 取消':picked?xy(picked).map(n=>n.toFixed(5)).join(', '):center?.name || '请先选机位'}}</p>
+        <button v-if="draft" @click="cancel">取消</button>
+        <form v-else @submit.prevent="search" novalidate>
+          <div class="line">
+            <button type="button" v-for="n in [5,10,20,50,100]" :key="n" :class="{on:Number(radius)===n}" @click="radius=n;search()">{{n}}</button>
+            公里
+          </div>
+          <div class="line">
+            <input aria-label="自定义半径" type="number" step="any" placeholder="自定义半径" v-model="radius">
+            <button class="primary">检索周边</button>
+          </div>
+        </form>
+      </section>
+      <p v-if="error" role="alert">{{error}}</p>
+      <p v-if="pending">正在检索…</p>
+      <p v-else-if="!active" class="muted">尚未分析 · 请先选择范围</p>
+      <template v-else>
+        <div class="line"><b>命中 {{rows.length}} 个机位</b><small>{{source}}</small></div>
+        <small>{{active.center.name || '地图中心'}} · {{active.km}} 公里</small>
+        <p v-if="!rows.length" class="muted">范围内没有符合筛选条件的机位。</p>
+        <div class="result" v-for="{spot,km} in rows" :key="spot.id">
+          <button class="locate" :disabled="!!draft" @click="emit('select',spot)">
+            <LocateFixed :size="16"/>#{{spot.id}} {{spot.name}}
+          </button>
+          <small>{{km.toFixed(1)}} km</small>
+          <button :disabled="spot.temporary || (comparedIds.length>=3 && !comparedIds.includes(spot.id))"
+            @click="emit('toggle-compare',spot)">{{comparedIds.includes(spot.id)?'移除':'对比'}}</button>
+        </div>
+      </template>
+    </template>
+  </aside>
+</template>
+
+<style scoped>
+.tools{background:white;color:#18363e;box-sizing:border-box;padding:20px;overflow:auto;font:14px/1.55 "Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+.tools h2{font-size:18px;margin:0 auto 0 0}
+.line,nav,.result,.tools button{display:flex;align-items:center;gap:6px}
+.line{margin:10px 0}.line:first-child{margin-top:0}.line b{margin-right:auto}
+.tools button,.tools input,.tools textarea{color:inherit;font:inherit;cursor:pointer;border:none;background:#eff4f5;border-radius:8px;padding:8px 11px;justify-content:center}
+.tools button:disabled{opacity:0.45;cursor:default}.tools button:hover:enabled,.tools button.on{background:#d7f5ed;color:#046a5a}
+.tools button.primary{background:#007766;color:white;flex:1}.tools button.primary:hover{background:#035c50}
+.tools input,.tools textarea{cursor:text;background:white;border:1px solid #ccd9db;min-width:0;width:45%}
+nav{margin:18px 0}nav button{flex:1}
+.tools section{background:#f7f9fa;padding:14px;border:1px solid #dfe8ea;border-radius:13px;margin-bottom:20px}
+.tools section :last-child{margin-bottom:0}
+.tools small,.muted{color:#526d73}.muted{text-align:center;padding:16px}
+.tools [role=alert]{padding:10px;background:#fff2dd;color:#8d4219;border-radius:7px}
+.result{padding:10px 0;border-bottom:1px solid #e1e9eb;font-size:13px}
+.result .locate{background:none;justify-content:flex-start;padding-left:0;flex:1;text-align:left;font-weight:600}
+@media(max-width:780px){.tools{padding:12px}.tools button{padding:8px}.tools section{padding:10px}nav{margin:10px 0}}
+</style>
