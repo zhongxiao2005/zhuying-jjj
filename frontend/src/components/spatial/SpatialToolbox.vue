@@ -1,11 +1,13 @@
 <script setup>
 import { computed, ref, shallowRef, watch, watchEffect } from 'vue'
-import { Crosshair, LocateFixed, X, Trash2, Radar, Scan, Pentagon } from '@lucide/vue'
+import { Crosshair, LocateFixed, X, Trash2, Radar, Scan, Pentagon, Ruler } from '@lucide/vue'
 import { regionAt } from '../../regionalLayers.js'
 import { circle, lookup, validRadius, within, xy } from '../../spatial/nearby.js'
 import { feature, attach } from '../../spatial/layers.js'
 
 import { bounds, same, parseVertices, inside, polygon, rectangle } from '../../spatial/geometry.js'
+
+import Measurement from './Measurement.vue'
 
 const props = defineProps({ map:Object, spots:Array, selectedSpot:Object, comparedIds:Array, offline:Boolean })
 const emit = defineEmits(['busy','select','toggle-compare'])
@@ -16,7 +18,7 @@ const error = ref('')
 const points = ref([])
 const hover = ref(null)
 const manual = ref('')
-const labels = {box:'矩形',poly:'多边形'}
+const labels = {box:'矩形',poly:'多边形',line:'测距',area:'测面'}
 const preview = computed(() => {
   if (!points.value.length) return []
   const p = hover.value && (draft.value!=='box' || points.value.length<2)
@@ -33,7 +35,7 @@ watch(() => props.selectedSpot?.id, () => { picked.value = null })
 const ready = computed(() => active.value && !pending.value)
 const rows = computed(() => {
   const a = active.value
-  if (!ready.value) return []
+  if (!ready.value || a.path) return []
   if (a.vertices) return inside(props.spots,a.vertices).map(spot=>({spot}))
   return within(props.spots,a.center,a.km,features.value)
 })
@@ -100,6 +102,14 @@ function finish() {
   const type = draft.value
   try {
     const p = points.value
+    if (type==='line' || type==='area') {
+      if (p.length<2) throw Error('请至少选择两个点。')
+      const path = type==='area' ? polygon(p) : p.slice()
+      active.value = {type,path}
+      cancel()
+      fit(path)
+      return
+    }
     if (type==='box' && p.length!==2) throw Error('请点两个对角。')
     const vertices = polygon(type==='box' ? rectangle(p) : p)
     active.value = {type,vertices}
@@ -111,7 +121,7 @@ function loadPoints() {
   try {
     const p = parseVertices(manual.value)
     if (draft.value==='box' && p.length!==2) throw Error('请录入两个对角。')
-    points.value = p.filter((v,i)=>!same(p[i-1],v))
+    points.value = draft.value==='line' ? p : p.filter((v,i)=>!same(p[i-1],v))
     hover.value = null
     error.value = ''
     if (p.length>1) fit(p)
@@ -128,7 +138,7 @@ function click(e) {
       error.value = '两个对角已选，请完成或撤销。'
       return
     }
-    if (!same(points.value.at(-1),point)) points.value.push(point)
+    if (draft.value==='line' || !same(points.value.at(-1),point)) points.value.push(point)
     hover.value = null
     error.value = ''
     return
@@ -167,13 +177,13 @@ watch([()=>props.map,open], ([map,show],_,cleanup) => {
   const layers = attach(map)
   const stop = watchEffect(() => {
     const a = active.value
-    const ring = a?.vertices || (a ? circle(a.center,a.km) : [])
-    const trace = p => p.length>=3 ? [feature('Polygon',[[...p,p[0]]])] :
-      p.length===2 ? [feature('LineString',p)] : []
+    const ring = a?.path || a?.vertices || (a ? circle(a.center,a.km).slice(0,-1) : [])
+    const trace = (p,type) => type!=='line' && p.length>=3 ? [feature('Polygon',[[...p,p[0]]])] :
+      p.length>=2 ? [feature('LineString',p)] : []
     layers.draw({
-      area:trace(ring),
-      draft:trace(preview.value),
-      pins:[...(a?.center ? [xy(a.center)] : []),...points.value].map(v=>feature('Point',v)),
+      area:trace(ring,a?.type),
+      draft:trace(preview.value,draft.value),
+      pins:[...(a?.center ? [xy(a.center)] : a?.path || []),...points.value].map(v=>feature('Point',v)),
       hits:rows.value.map(r=>feature('Point',xy(r.spot))),
     })
   })
@@ -191,7 +201,7 @@ watch([()=>props.map,open], ([map,show],_,cleanup) => {
     <template v-if="open">
       <nav><button  :class="{on:mode==='near'}" @click="start('near')"><Radar :size="16"/>周边</button>
         <button v-for="(label,key) in labels" :key="key" :class="{on:mode===key}" @click="start(key)">
-          <Scan v-if="key==='box'" :size="16"/><Pentagon v-else :size="16"/>{{label}}
+          <Scan v-if="key==='box'" :size="16"/><Pentagon v-else-if="key==='poly'" :size="16"/><Ruler v-else :size="16"/>{{label}}
         </button>
       </nav>
       <section v-if="mode==='near'">
@@ -213,7 +223,7 @@ watch([()=>props.map,open], ([map,show],_,cleanup) => {
         </form>
       </section>
       <section v-else-if="draft">
-        <b>{{draft==='box'?'点选两个对角':'沿边界依次点选'}} · 已选 {{points.length}} 点</b>
+        <b>{{draft==='box'?'点选两个对角':draft==='line'?'沿路线依次点选':'沿边界依次点选'}} · 已选 {{points.length}} 点</b>
         <div class="line">
           <button :disabled="!points.length" @click="undo">撤销</button>
           <button @click="cancel">取消</button>
@@ -229,6 +239,7 @@ watch([()=>props.map,open], ([map,show],_,cleanup) => {
       <p v-if="error" role="alert">{{error}}</p>
       <p v-if="pending">正在检索…</p>
       <p v-else-if="!active" class="muted">尚未分析 · 请先选择范围</p>
+      <Measurement v-else-if="active.path" :path="active.path" :closed="active.type==='area'"/>
       <template v-else>
         <div class="line"><b>命中 {{rows.length}} 个机位</b><small>{{source}}</small></div>
         <small v-if="active.center">{{active.center.name || '地图中心'}} · {{active.km}} 公里</small>
@@ -256,7 +267,7 @@ watch([()=>props.map,open], ([map,show],_,cleanup) => {
 .tools button.primary{background:#007766;color:white;flex:1}.tools button.primary:hover{background:#035c50}
 .tools input,.tools textarea{cursor:text;background:white;border:1px solid #ccd9db;min-width:0;width:45%}
 .tools summary{cursor:pointer;color:#156957}.tools textarea{box-sizing:border-box;width:100%;resize:vertical}
-nav{margin:18px 0}nav button{flex:1}
+nav{margin:18px 0}nav button{flex:1;white-space:nowrap;flex-direction:column;font-size:13px!important;padding:8px 4px!important}
 .tools section{background:#f7f9fa;padding:14px;border:1px solid #dfe8ea;border-radius:13px;margin-bottom:20px}
 .tools section :last-child{margin-bottom:0}
 .tools small,.muted{color:#526d73}.muted{text-align:center;padding:16px}

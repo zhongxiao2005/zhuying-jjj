@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import fixture from './cases.json' with {type:'json'}
 import { listSpots, request } from '../../src/api.js'
+import { measure, endpoints } from '../../src/spatial/measure.js'
 import { within } from '../../src/spatial/nearby.js'
 import { matches } from '../../src/catalog.js'
 
@@ -19,5 +20,18 @@ for (const {id,input,expected} of cases.filter(c=>c.id.startsWith('S1'))) {
       .map(r=>({id:r.spot.id,distance_km:+r.km.toFixed(6)}))
     console.log(id,kind,JSON.stringify(actual))
     assert.deepEqual(actual,expected[kind])
+  }
+}
+for (const {id,input,expected} of cases.filter(c=>c.id.startsWith('S3'))) {
+  const p = input.vertices || input.points
+  console.log(id,JSON.stringify(measure(p,!!input.vertices)))
+  if (expected.ground) {
+    const fwd = await endpoints(p), rev = await endpoints(p.toReversed())
+    console.log('AB',fwd,'BA',rev)
+    assert.equal(fwd.sight.distance_m,expected.postgis_sightline.distance_m)
+    assert.equal(fwd.sight.azimuth,expected.postgis_sightline.azimuth_deg)
+    assert.deepEqual([fwd.start,fwd.end],expected.ground.elevation_m)
+    assert.equal(+fwd.delta.toFixed(1),expected.ground.delta_m)
+    assert.equal(+rev.delta.toFixed(1),expected.ground.reverse_delta_m)
   }
 }
