@@ -238,7 +238,7 @@ def accumulate(archive, day, names):
 
 
 def month(archive, workers):
-    days = [date(2025, 10, i) for i in range(1, calendar.monthrange(2025, 10)[1] + 1)]
+    days = [date(2025, 12, i) for i in range(1, calendar.monthrange(2025, 12)[1] + 1)]
     with ThreadPoolExecutor(max_workers=workers) as pool:
         runs = list(pool.map(archive.swaths, days))
         print(f"Starting {len(days)} nights with {sum(map(len, runs))} candidate granules", flush=True)
@@ -262,7 +262,7 @@ def main():
     save(light, counts, records, archive)
 
 
-PREFIX = "viirs-202510"
+PREFIX = "viirs-202512"
 CREDIT = "World Bank – Light Every Night / NOAA NCEI / University of Michigan"
 UNITS = "nW cm⁻² sr⁻¹"
 
@@ -278,7 +278,7 @@ def write_tif(path, data, nodata, band):
                        predictor=3 if data.dtype.kind == "f" else 2) as dst:
         dst.write(data, 1)
         dst.set_band_description(1, band)
-        dst.update_tags(source=CREDIT, source_url=REGISTRY, period="2025-10 Asia/Shanghai",
+        dst.update_tags(source=CREDIT, source_url=REGISTRY, period="2025-12 Asia/Shanghai",
                         method="Median of eligible nightly means, masked to Jing-Jin-Ji")
 
 
@@ -336,7 +336,7 @@ def summarize(light, counts):
 
 
 def write_json(path, obj):
-    path.write_text(json.dumps(obj, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(obj, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8", newline="\n")
 
 
 def digest(path):
@@ -367,14 +367,14 @@ def save(light, counts, records, archive):
     write_json(artifact("-checks.json"), summary)
     downloaded = datetime.fromtimestamp((archive.cache / next(iter(archive.used))).stat().st_mtime, BJ)
     metadata = {
-        "title": "京津冀 VIIRS 逐夜辐亮度月中位数", "period": "2025-10",
+        "title": "京津冀 VIIRS 逐夜辐亮度中位数（12 月 5–31 日）", "period": "2025-12",
         "timezone": "Asia/Shanghai", "satellite": "Suomi NPP VIIRS DNB", "units": UNITS,
         "attribution": CREDIT, "source": REGISTRY, "quality_reference": DOC,
         "license_as_listed": "World Bank Open Database License (ODbL)",
         "license_link_as_listed": "https://creativecommons.org/licenses/by/4.0/",
         "archive_accessed": downloaded.date().isoformat(),
-        "method": "选取北京时间 2025 年 10 月每天 00:00–03:59 开始的夜轨切片，仅保留晴空、无月光、夜间、无杂散光且没有闪电或高能粒子标记的可用观测。重叠轨道先按夜取均值，再对当月有效夜取中位数。",
-        "limitations": "单月历史卫星向上辐亮度，非地面天空亮度或 Bortle 实测，非实时。未校正雪、气溶胶、火点、临时照明或视角影响。低值可能受噪声影响。少于 3 个有效夜的像元需谨慎使用。",
+        "method": "选取北京时间 2025 年 12 月 5–31 日每天 00:00–03:59 开始的夜轨切片，仅保留晴空、无月光、夜间、无杂散光且没有闪电或高能粒子标记的可用观测。重叠轨道先按夜取均值，再对当月有效夜取中位数。",
+        "limitations": "北京时间 12 月 1–4 日无轨道清单，未补值。单月历史卫星向上辐亮度，非地面天空亮度或 Bortle 实测，非实时。未校正雪、气溶胶、火点、临时照明或视角影响。低值可能受噪声影响。少于 3 个有效夜的像元需谨慎使用。",
         "mask": "项目 DataV 京津冀外轮廓，按像元中心裁剪",
         "mask_file_sha256": digest(REGIONS), "width": WIDTH, "height": HEIGHT,
         "crs": "EPSG:4326", "bounds_wsen": bounds, "pixels_per_degree": RES,

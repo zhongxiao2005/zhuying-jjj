@@ -66,7 +66,7 @@ const zones = [
   return feature('Polygon', [ring], { color })
 })
 
-export function initRegionalLayers(map) {
+export function initRegionalLayers(map, onZones) {
   const world = [[-180, -85.05], [180, -85.05], [180, 85.05], [-180, 85.05], [-180, -85.05]]
   const holes = outline.geometry.coordinates.map(([ring]) => ring.slice().reverse())
   // 底色仅铺在京津冀，断网或省界关闭时也能看见轮廓。
@@ -80,7 +80,10 @@ export function initRegionalLayers(map) {
   const controller = new AbortController()
   map.once('remove', () => controller.abort())
   request('/zones', { signal: controller.signal }).then(data => {
-    if (data.features.length && !controller.signal.aborted) map.getSource('zones').setData(data)
+    if (data.features.length && !controller.signal.aborted) {
+      map.getSource('zones').setData(data)
+      onZones?.(data.features.map(f=>f.properties).filter(z=>z.observation))
+    }
   }).catch(() => { /* 未连上服务时保留内置示意区 */ })
   map.addLayer({
     id: 'zones', type: 'fill', source: 'zones', layout: { visibility: 'none' },
@@ -130,6 +133,8 @@ export function setLayer(layers, key, enabled) {
   layers[key] = enabled
   if (enabled && key === 'nightlights') layers.zones = false
   if (enabled && key === 'zones') layers.nightlights = false
+  if (enabled && key === 'daily') layers.localOnly = false
+  if (enabled && key === 'localOnly') layers.daily = false
 }
 
 export async function addNightlights(map, signal) {
@@ -183,6 +188,7 @@ export function sightReason(spot) {
   // 旧接口可能没有 approximate。原始 26 个演示目标均由机位按同一经纬度偏移生成。
   const legacyOffset = target.approximate == null && Math.abs(target.lng - spot.lng - 0.04) < 1e-8 &&
     Math.abs(target.lat - spot.lat - 0.025) < 1e-8
+  if (target.approximate && target.reference) return label + '为地标参考点，站位与取景方向待核实。'
   if (target.approximate === true || legacyOffset) return label + '使用演示坐标，无法确定拍摄方向。'
   if (target.lng === spot.lng && target.lat === spot.lat) return label + '与机位坐标重合，无法确定方向。'
   return ''

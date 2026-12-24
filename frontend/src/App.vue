@@ -38,7 +38,7 @@ const is3D = ref(initial.is3D)
 const expanded = ref(false)
 const defaults = { region: '全部', themes: [], text: '', bortle: 9, hideUncertain: false, media: '' }
 const filters = ref({ ...defaults })
-const layers = ref({ enhance: true, light: true, shadows: true, zones: false, nightlights: false, borders: true, sight: false, directions: true })
+const layers = ref({ enhance: true, light: true, shadows: true, zones: false, nightlights: false, borders: true, sight: false, directions: true, localOnly: false, daily: false })
 const filtered = computed(() => spots.value.filter(s => matches(s, filters.value)))
 const showExtras = computed(() => ['全部','北京'].includes(filters.value.region) &&
   !filters.value.media && !filters.value.text && !filters.value.themes.length && filters.value.bortle===9 && !filters.value.hideUncertain)

@@ -10,6 +10,23 @@ def load(filename):
     return json.loads((ROOT / filename).read_text(encoding="utf-8"))
 
 
+def target_rows():
+    # peaks.json 保留 V38 回填表原始列。新坐标和地表高程成对应用。
+    references = {p["id"]: p for p in load("data/target-references.json")}
+    surfaces = {p["id"]: p for p in load("data/surface.json")["targets"]}
+    for peak in load("data/peaks.json"):
+        ref = references.pop(peak["id"], None)
+        if ref:
+            z = surfaces[peak["id"]]
+            if (ref["name"] != peak["name"] or z["surface_m"] is None or
+                    (ref["lng"], ref["lat"]) != (z["lng"], z["lat"])):
+                raise ValueError(f"目标 #{peak['id']} 名称或地表取样位置不匹配")
+            peak.update(lng=z["lng"], lat=z["lat"], elevation=z["surface_m"])
+        yield peak
+    if references:
+        raise ValueError("目标参考表存在未知 ID")
+
+
 def seed():
     # 与地图共用轮廓，避免前后端对边界附近的取点判断不一致。
     regions = load("frontend/src/preview/regions.json")["features"]
@@ -21,7 +38,7 @@ def seed():
                 VALUES (%s, ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_GeomFromGeoJSON(%s)), 3)))
                 ON CONFLICT (name) DO UPDATE SET geom = EXCLUDED.geom
             """, (region["properties"]["name"], json.dumps(region["geometry"])))
-        for peak in load("data/peaks.json"):
+        for peak in target_rows():
             cur.execute("""
                 INSERT INTO target_peaks (id, name, region, elevation, category, geom)
                 VALUES (%(id)s, %(name)s, %(region)s, %(elevation)s, %(category)s,

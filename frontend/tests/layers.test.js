@@ -5,8 +5,8 @@ import { endpoint, skyRays } from '../src/directions.js'
 import { addNightlights, initRegionalLayers, regionAt, setLayer, sightReason, syncRegionalLayers, syncSector, targetProblem } from '../src/regionalLayers.js'
 import { distances, photoLocation } from '../src/preview/photos.js'
 
-const manifest = JSON.parse(readFileSync(new URL('../../data/nightlights/viirs-202510.json', import.meta.url), 'utf8'))
-const url = '/nightlights/viirs-202510.png'
+const manifest = JSON.parse(readFileSync(new URL('../../data/nightlights/viirs-202512.json', import.meta.url), 'utf8'))
+const url = '/nightlights/viirs-202512.png'
 const info = { ...manifest, available: true, overlay: { ...manifest.overlay, available: true, url } }
 
 function testMap() {

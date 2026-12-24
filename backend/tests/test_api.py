@@ -105,11 +105,18 @@ def test_geojson_targets_and_zone_intersection(client):
     assert mountain["geometry"] == {"type": "Point", "coordinates": [115.5, 39.98, 2303]}
     target = mountain["properties"]["target_peak"]
     assert target["name"] == "东灵山主峰" and target["approximate"]
-    assert [target["lng"], target["lat"]] == [115.54, 40.005]
+    assert [target["lng"], target["lat"]] == [115.4542285, 40.0309099]
+    assert target["reference"]["url"].endswith("/node/4239169209")
+    assert mountain["properties"]["surface_reference"]["meters"] == 1158.6
+    assert by_id[4]["properties"]["target_peak"]["lng"] is None
+    assert sum("reference" in (e["properties"]["target_peak"] or {}) for e in by_id.values()) == 19
     assert by_id[12]["properties"]["target_peak"] is None
 
     zones = read(client, "zones")
     assert zones["type"] == "FeatureCollection" and len(zones["features"]) == 7
+    for zone in zones["features"]:
+        obs = zone["properties"]["observation"]
+        assert obs["period"] == "2025-12" and 0 < obs["usable"] <= obs["cells"]
     central = next(zone for zone in zones["features"] if zone["id"] == 1)
     assert central["geometry"]["type"] == "MultiPolygon"
     assert central["geometry"]["coordinates"][0][0]

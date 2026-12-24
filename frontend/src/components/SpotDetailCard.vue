@@ -205,13 +205,27 @@ watch([() => props.spot, () => props.forecast,
       <p v-if="station.basis === 'dem' && station.needs_check" class="location-warning"><template v-if="Number.isFinite(station.delta_m)">地面估高与档案相差约 {{ Math.round(Math.abs(station.delta_m)) }} 米。</template>日照按地图坐标计算，请核对实际取景位置。</p>
       <SiteReview :key="'site-' + spot.id" :spot="spot" />
       <p class="coordinates">{{ spot.lng.toFixed(6) }}°E　{{ spot.lat.toFixed(6) }}°N</p>
+      <details v-if="spot.surface_reference || spot.target_peak?.reference" class="more gis-source">
+        <summary>地表与目标坐标来源</summary>
+        <template v-if="spot.surface_reference">
+          <p>地表高程对照 {{ spot.surface_reference.meters }} m · {{ spot.surface_reference.vertical }}。约 30 m 栅格可能含建筑与树冠，未用于替换地面估高或日照计算。</p>
+          <a :href="spot.surface_reference.source" target="_blank" rel="noreferrer">{{ spot.surface_reference.product }}</a>
+          <small>{{ spot.surface_reference.attribution }}</small>
+        </template>
+        <template v-if="spot.target_peak?.reference">
+          <p>{{ spot.target_peak.reference.label }} · {{ spot.target_peak.lng }}°E，{{ spot.target_peak.lat }}°N。{{ spot.target_peak.reference.note }}。目标位置仅供参考，未核实相机站位。</p>
+          <a :href="spot.target_peak.reference.url" target="_blank" rel="noreferrer">{{ spot.target_peak.reference.credit }}</a>
+          <a v-if="spot.target_peak.reference.credit.includes('OpenStreetMap')" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer"> · 数据许可</a>
+        </template>
+        <p v-else-if="spot.target_peak?.status">{{ spot.target_peak.name }} · 位置待核实</p>
+      </details>
       <details v-if="glow" class="more nightlight">
         <summary>卫星夜光 · {{ glow.period }}
           <template v-if="Number.isFinite(glow.radiance)"> · {{ glow.radiance.toFixed(2) }} {{ glow.units }}{{ glow.quality === 'low' ? '（样本少）' : '' }}</template>
           <template v-else> · 暂无有效观测</template>
         </summary>
         <p v-if="glow.nights">VIIRS 在该像元有 {{ glow.nights }} 晚有效观测，取各夜平均辐亮度的中位数。按机位坐标读取原始像元，坐标小数位数不代表实测精度。</p>
-        <p>数值越高，向上发出的光越强。月合成仅供选址参考，不能代表当晚天空亮度或换算为暗夜等级。</p>
+        <p><template v-if="glow.period === '2025-12'">仅合成 12 月 5–31 日，1–4 日缺档。</template>数值越高，向上发出的光越强。月合成仅供选址参考，不能代表当晚天空亮度或换算为暗夜等级。</p>
         <a href="https://registry.opendata.aws/wb-light-every-night/" target="_blank" rel="noreferrer">数据来源 · World Bank Light Every Night</a>
       </details>
       <ShootingGuide v-if="!spot.temporary" :key="spot.id" :spot="spot" :ms="ms" :forecast="forecast" />
@@ -356,7 +370,8 @@ watch([() => props.spot, () => props.forecast,
 </template>
 
 <style scoped>
-.nightlight a { color: var(--blue); }
+.nightlight a, .gis-source a { color: var(--blue); }
+.gis-source small { display:block; color:var(--muted); overflow-wrap:anywhere }
 .theme-options { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:12px; color:var(--muted); }
 .theme-options button { padding:4px 8px; border:1px solid var(--line); border-radius:6px; }
 .theme-options [aria-pressed=true] { color:var(--gold); border-color:currentColor; }

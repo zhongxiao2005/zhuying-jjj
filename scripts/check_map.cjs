@@ -38,14 +38,14 @@ async function run() {
     let satellite = 'offline', requests = 0, dem = 0, imagery = 0, first = null
     const broken = new Set(), recovered = new Set()
     const errors = []
-    const jpg = readFileSync(join(__dirname,'../frontend/public/terrain/eox-2020.bin'))
+    const jpg = readFileSync(join(__dirname,'../frontend/public/terrain/eox-2025.bin'))
     const end = 4+jpg.readUInt32LE(0)
     const [offset,size] = JSON.parse(jpg.toString('utf8',4,end))['8/210/97']
     page.on('pageerror',e=>errors.push(e.message))
     page.on('crash',()=>errors.push('页面崩溃'))
     page.on('response',r=>{
       if (r.url().includes('terrain/tiles/') && r.status()===206) dem++
-      if (r.url().includes('/terrain/eox-2020.bin') && r.ok()) imagery++
+      if (r.url().includes('/terrain/eox-2025.bin') && r.ok()) imagery++
     })
     await page.route('**/*',route=>{
       const u = route.request().url()

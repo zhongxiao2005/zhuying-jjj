@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
+import daily from '../preview/daily.json'
 import { ChevronDown, Layers, RotateCcw, SlidersHorizontal } from '@lucide/vue'
 import { hasPanorama } from '../preview/panoramas.js'
 import { onlinePanorama, siteReview, stationWarning } from '../preview/fieldNotes.js'
@@ -57,6 +58,8 @@ const items = {
   directions: '日月方位线',
   enhance: '增强起伏', light: '三维光照', shadows: '山体晕渲', borders: '省界',
   nightlights: '卫星夜光', zones: '光污染示意', sight: '目标方向线',
+  localOnly: '仅用 2025 底图',
+  daily: '单日真彩色',
 }
 function choose(id, rankedOnly = false) {
   // 标签页恢复、系统休眠或计时器阻塞时，DOM 中缓存的榜单可能刚好过期。
@@ -114,7 +117,7 @@ function choose(id, rankedOnly = false) {
           <span><span class="name">{{ row.spot.name }}</span><small v-if="stationWarning(row.spot)" class="verify" :title="siteReview(row.spot)?.access_note">{{ stationWarning(row.spot) }}</small></span>
           <b>{{ row.label }} · {{ row.spot.nightlight.nights }} 夜</b>
         </button>
-        <small v-if="observed.length">月合成辐亮度（{{ observed[0].spot.nightlight.units }}），同值按观测夜数排序。仅供选址，不代表当晚天空亮度。</small>
+        <small v-if="observed.length">12 月 5–31 日合成辐亮度（{{ observed[0].spot.nightlight.units }}），同值按观测夜数排序。仅供选址，不代表当晚天空亮度。</small>
         <small v-if="lowSamples">{{ lowSamples }} 个机位不足 3 夜，标“样本少”，保留在下拉列表末尾。</small>
       </div>
       <div v-else-if="ranking && online" class="rankings">
@@ -167,6 +170,7 @@ function choose(id, rankedOnly = false) {
             @change="setLayer(layers, key, $event.target.checked)"
             :disabled="key === 'sight' && !!sightWarning || key === 'shadows' && !layers.light || !is3D && ['shadows','light','enhance'].includes(key)">{{ name }}
         </label>
+        <small v-if="layers.daily">{{ daily.day }} · {{ daily.satellite }}，保留云层，仅供区域概览。<a href="https://worldview.earthdata.nasa.gov/" target="_blank" rel="noreferrer">{{ daily.attribution }}</a></small>
         <small v-if="sightWarning" id="sight-reason">{{ sightWarning }}</small>
       </div>
     </div>

@@ -1,6 +1,6 @@
 {
-  "title": "京津冀 VIIRS 逐夜辐亮度月中位数",
-  "period": "2025-10",
+  "title": "京津冀 VIIRS 逐夜辐亮度中位数（12 月 5–31 日）",
+  "period": "2025-12",
   "timezone": "Asia/Shanghai",
   "satellite": "Suomi NPP VIIRS DNB",
   "units": "nW cm⁻² sr⁻¹",
@@ -9,9 +9,9 @@
   "quality_reference": "https://worldbank.github.io/OpenNightLights/wb-light-every-night-readme.html",
   "license_as_listed": "World Bank Open Database License (ODbL)",
   "license_link_as_listed": "https://creativecommons.org/licenses/by/4.0/",
-  "archive_accessed": "2026-12-22",
-  "method": "选取北京时间 2025 年 10 月每天 00:00–03:59 开始的夜轨切片，仅保留晴空、无月光、夜间、无杂散光且没有闪电或高能粒子标记的可用观测。重叠轨道先按夜取均值，再对当月有效夜取中位数。",
-  "limitations": "单月历史卫星向上辐亮度，非地面天空亮度或 Bortle 实测，非实时。未校正雪、气溶胶、火点、临时照明或视角影响。低值可能受噪声影响。少于 3 个有效夜的像元需谨慎使用。",
+  "archive_accessed": "2026-12-24",
+  "method": "选取北京时间 2025 年 12 月 5–31 日每天 00:00–03:59 开始的夜轨切片，仅保留晴空、无月光、夜间、无杂散光且没有闪电或高能粒子标记的可用观测。重叠轨道先按夜取均值，再对当月有效夜取中位数。",
+  "limitations": "北京时间 12 月 1–4 日无轨道清单，未补值。单月历史卫星向上辐亮度，非地面天空亮度或 Bortle 实测，非实时。未校正雪、气溶胶、火点、临时照明或视角影响。低值可能受噪声影响。少于 3 个有效夜的像元需谨慎使用。",
   "mask": "项目 DataV 京津冀外轮廓，按像元中心裁剪",
   "mask_file_sha256": "66aa356a94919e07a0960179cce20c8ba8c9216a7085c635d0feceff32ebf196",
   "width": 1540,
@@ -97,13 +97,13 @@
     },
     "notes": "色标仅作对数亮度显示，负辐亮度按零着色，有效观测少于 3 夜时透明度减半。无观测或界外完全透明。"
   },
-  "valid_fraction": 0.9992495818935703,
+  "valid_fraction": 0.9750592746415877,
   "sha256": {
-    "viirs-202510.bin.gz": "3897e26e38f00e7073bff1b5327c5507a00b1c14bc93bb3b2390b9ed8113afd9",
-    "viirs-202510.png": "148f9732eb25e82d0d0ed9b490a83b3c788905fa8ca7fd483715ea41c12a20c0",
-    "viirs-202510.tif": "0f20c83fdf08aa170aa11baa370ebd8ac9916126cef7c3a5e09b6789cb783f6c",
-    "viirs-202510-nights.tif": "2c0e428f41f3f1190117aa02864e2d81f5e4fd6e35691304a29c92a691872875",
-    "viirs-202510-sources.json": "65631af71e6c9fdaab16befab3722eea6fa55b8ca11f54b91952a9f68c95fbcc",
-    "viirs-202510-checks.json": "9dff82736137cc66cbe889b9fa601f2144e510389d080a7f73d2d1e79c7a3213"
+    "viirs-202512.bin.gz": "4b6665b95ad8dad3ca55ba197358af65aba49cd8fcd26795676594364fb141f8",
+    "viirs-202512.png": "59bdf0ba01ae9e4871319cb16668155ec737dda5e353f0e38dedb6e4087c2640",
+    "viirs-202512.tif": "20f2a178bde0de0e54e2722a4b839898725f707e00fecc0a1f504231e5890cba",
+    "viirs-202512-nights.tif": "dd2a2481ef848b81b2d4b81c7cb1b83369f7f15e6dfe547dd6a16497383b1182",
+    "viirs-202512-sources.json": "42e6e2b37dd6db490f15ab9c13fd8de182de3d889d3b588e6c73f2ecb21c5789",
+    "viirs-202512-checks.json": "46bff7d3a668de109d633ad0a81cb2153da865be8ba4237dc888c24f05556354"
   }
 }
