@@ -1,0 +1,98 @@
+{
+  "period": "2025-12",
+  "units": "nW cm⁻² sr⁻¹",
+  "raster_sha256": "4b6665b95ad8dad3ca55ba197358af65aba49cd8fcd26795676594364fb141f8",
+  "zones": [
+    {
+      "id": 1,
+      "name": "北京市中心高光污染区",
+      "type": "高光污染区",
+      "bortle": 9,
+      "lng": 116.4,
+      "lat": 39.9,
+      "km": 32,
+      "color": "#ff6245",
+      "cells": 19521,
+      "usable": 19518,
+      "median": 21.12
+    },
+    {
+      "id": 2,
+      "name": "天津市区高光污染区",
+      "type": "高光污染区",
+      "bortle": 8,
+      "lng": 117.2,
+      "lat": 39.1,
+      "km": 28,
+      "color": "#ff6245",
+      "cells": 14781,
+      "usable": 11238,
+      "median": 12.651
+    },
+    {
+      "id": 3,
+      "name": "石家庄市区高光污染区",
+      "type": "高光污染区",
+      "bortle": 8,
+      "lng": 114.5,
+      "lat": 38.04,
+      "km": 23,
+      "color": "#ff6245",
+      "cells": 9818,
+      "usable": 9788,
+      "median": 5.65
+    },
+    {
+      "id": 4,
+      "name": "燕山—海陀暗夜优良区",
+      "type": "暗夜优良区",
+      "bortle": 3,
+      "lng": 116.1,
+      "lat": 40.74,
+      "km": 32,
+      "color": "#38bdf8",
+      "cells": 19744,
+      "usable": 19743,
+      "median": 0.323
+    },
+    {
+      "id": 5,
+      "name": "塞罕坝—坝上暗夜优良区",
+      "type": "暗夜优良区",
+      "bortle": 2,
+      "lng": 117,
+      "lat": 41.95,
+      "km": 48,
+      "color": "#38bdf8",
+      "cells": 37140,
+      "usable": 36205,
+      "median": 0.32
+    },
+    {
+      "id": 6,
+      "name": "小五台—太行暗夜优良区",
+      "type": "暗夜优良区",
+      "bortle": 2,
+      "lng": 114.9,
+      "lat": 39.95,
+      "km": 31,
+      "color": "#38bdf8",
+      "cells": 18311,
+      "usable": 17896,
+      "median": 0.38
+    },
+    {
+      "id": 7,
+      "name": "京津过渡区",
+      "type": "过渡区",
+      "bortle": 6,
+      "lng": 116.81,
+      "lat": 39.53,
+      "km": 22,
+      "color": "#ffb541",
+      "cells": 9175,
+      "usable": 9175,
+      "median": 2.74
+    }
+  ]
+}

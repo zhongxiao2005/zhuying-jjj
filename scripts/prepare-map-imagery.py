@@ -1,11 +1,12 @@
-"""为非商业教学地图准备 EOxCloudless 2020 的本地底图。
+"""为非商业教学地图准备 EOxCloudless 2025 的本地底图。
 
 EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH
-(Contains modified Copernicus Sentinel data 2020), CC BY-NC-SA 4.0.
+(Contains modified Copernicus Sentinel data 2025), CC BY-NC-SA 4.0.
 https://cloudless.eox.at/documentation/license
 只读取固定全域和公开机位附近的背景瓦片，保留 JPEG 原始字节。无数据库访问。
 """
 import argparse
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 import json
@@ -18,8 +19,8 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "frontend/public/terrain"
-CACHE = ROOT / ".tools/eox-2020"
-URL = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/"
+CACHE = ROOT / ".tools/eox-2025"
+URL = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/"
 
 
 def read_tile(key, offline):
@@ -63,8 +64,15 @@ def pack(offline):
         index["/".join(map(str, key))] = [len(body), len(data)]
         body.extend(data)
     header = json.dumps(index, separators=(",", ":")).encode()
-    output = OUT / "eox-2020.bin"
+    output = OUT / "eox-2025.bin"
     output.write_bytes(len(header).to_bytes(4, "little") + header + body)
+    manifest = {
+        "source": URL, "year": 2025, "license": "CC BY-NC-SA 4.0",
+        "attribution": "EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)",
+        "sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
+        "tiles": {key: hashlib.sha256(image).hexdigest() for key, image in zip(index, images)},
+    }
+    (OUT / "eox-2025.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf8", newline="\n")
     print(output, output.stat().st_size)
 
 

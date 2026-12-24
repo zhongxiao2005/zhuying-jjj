@@ -10,6 +10,8 @@ V29 在“机位筛选 → 实景类型”中区分参考照、站内全景和�
 
 V33–V38 增加评分缺测提示、收藏与本机计划、连续无月黑夜筛选、日月对齐日期查询、镜头取景和 PNG 拍摄卡。见[课堂演示与复核](docs/课堂演示与复核.md)。本地底图按父图共享解码，关闭辅助坡面光照后，拨动时间轴不再使这层缓存反复失效。
 
+**V38 地图数据更新**　在“地图图层”打开“单日真彩色”查看 2026-12-23 京津冀概览，或勾选“仅用 2025 底图”对照年度无云影像。在机位详情展开“地表与目标坐标来源”。切换分支后请先关闭正在运行的旧版前后端，再用 `start.bat` 初始化内置数据。详见[数据来源、覆盖与复算](docs/gis-data-refresh.md)。
+
 ## 两名开发者协作
 
 **首次接入**　用自己的 GitHub 账号接受私有仓库邀请。在 GitHub Desktop 里选择 **File → Clone repository**，选择 `zhongxiao2005/zhuying-jjj`，克隆到空目录。也可以在 PowerShell 中执行以下命令。
@@ -117,7 +119,7 @@ cd zhuying-jjj
 
 时间轴上的无月黑夜要求太阳高度不高于 −18° 且月心低于地平线。月升落按整分钟判断月心几何高度，按球形地表修正机位视差，未计站位海拔、折射、月面半径或山体影响。月亮方位按五分钟轨迹插值。实际星空还取决于云量、能见度、周边光源等条件。
 
-在“机位排序”选“卫星夜光 · 从低到高”，可用本地月合成观测先比较机位。它独立于拍摄日期和气象服务，排序按显示到两位小数的辐亮度，同值优先列观测夜数多的机位。点击机位会保留当前取景时间。29 个内置机位中有 28 个达到 3 夜门槛，阿那亚礼堂只有 2 夜，保留在下拉列表末尾。
+在“机位排序”选“卫星夜光 · 从低到高”，可用本地月合成观测先比较机位。它独立于拍摄日期和气象服务，排序按显示到两位小数的辐亮度，同值优先列观测夜数多的机位。点击机位会保留当前取景时间。29 个内置机位中有 28 个达到 3 夜门槛，阿那亚礼堂只有 1 夜，保留在下拉列表末尾。
 
 图层使用重采样后的概览图，详情与对比按 WGS84 机位坐标取原始像元。坐标显示和复制均保留六位小数，内置机位的实际位置仍需核对。[数据登记页](https://registry.opendata.aws/wb-light-every-night/) 的许可名称写作 ODbL，链接却指向 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。项目保留了两个原始字段，公开分发这些数据前需核实适用条款。
 
@@ -132,8 +134,9 @@ cd zhuying-jjj
 | 项目 | 读数和限制 |
 | --- | --- |
 | 地图与机位 | 区域以 DataV GeoAtlas 示意边界裁剪。三维地形由高程网格与影像组成，可关闭“增强起伏”查看原比例。`data/spots.json` 有 29 个内置机位，位置和档案海拔精度不一。新增时按 WGS84 坐标判区，界外拒绝保存。周边距离为地表距离，无法推断步行路线。 |
-| 卫星影像 | 本地全域 z8 和 29 个机位周边 z12 采用 [EOxCloudless](https://cloudless.eox.at/) by [EOX IT Services GmbH](https://maps.eox.at/) (Contains modified Copernicus Sentinel data 2020)，按 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 用于非商业教学。近景联网叠加 Esri World Imagery，个别瓦片失败时保留底图，可点“重试高清影像”。无外网时放大细节有限，图像拍摄时间与规划时间无关。 |
-| 目标与暗夜 | `data/peaks.json` 的 26 个目标使用固定偏移演示坐标，目标方向线对这些点停用。7 个光污染示意区、内置暗夜等级和抵达难度均未经实测。季节与镜头沿用默认参考。 |
+| 卫星影像 | 本地全域 z8 和 29 个机位周边 z12 采用 [EOxCloudless](https://cloudless.eox.at/) by [EOX IT Services GmbH](https://maps.eox.at/) (Contains modified Copernicus Sentinel data 2025)，按 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 用于非商业教学。近景联网叠加 Esri World Imagery，个别瓦片失败时保留底图，可点“重试高清影像”。无外网时放大细节有限，图像拍摄时间与规划时间无关。 |
+| 单日真彩色 | [NASA EOSDIS GIBS](https://nasa-gibs.github.io/gibs-api-docs/) 的 NOAA-21 VIIRS 2026-12-23 影像。保留当天云层，仅用于区域概览。 |
+| 目标与暗夜 | `data/peaks.json` 保留旧回填表基准。初始化数据库时叠加 19 处公开地标参考，另 7 处接口显示待核实。未核实的站位与目标不自动连线。7 个光污染示意区增加独立夜光统计。内置暗夜等级和抵达难度未经实测。 |
 | 手选拍摄目标 | 点详情中的“地图选拍摄目标”，在机位东南方向单击。检查目标方位、日月接近时段和地形剖面。可填写目标相对地面的高度重算，并用剖面滑块查看沿途净空。清除目标或换机位后不保留本次选点。 |
 | 角差与遮挡 | 接近时段按地平线以上、水平角差不超过 2° 的整分钟筛选，点击跳至角差最小的分钟。剖面沿 WGS84 测地线采样，不能确认建筑、树木、天气或实物重合。净空在 ±5 米内、距离过短或数据缺失时不判通视。 |
 | 实拍与全景 | 内置机位中，26 处提供 Wikimedia Commons 实拍照片，另 3 处提供 Greg Zaal / Poly Haven 的全景。部分参考照片与选点相距数公里，无法保证同站位、同朝向。时刻模拟调整曝光和色温，保留季节、云形和原光源位置。另有 4 个独立全景点，不计入机位排名。全景初始朝向未标定，实景不随时间轴变化。详见[全景署名与许可](frontend/public/panoramas/CREDITS.md)和 `frontend/src/preview/photos-*.json`。 |
@@ -141,7 +144,7 @@ cd zhuying-jjj
 | 地形精度 | 手选目标剖面在内置机位附近 1.9 公里内优先使用 z14，6.7 公里内使用 z13，远处及缺测回退到 z10。临时和自建点的地平线仍按 z10 粗估。剖面起点按剖面栅格取值，填写的自建点海拔不改变山脊或剖面。地图显示另用整数米高程包，不改变上述计算。 |
 | 天气 | [Open-Meteo](https://open-meteo.com/en/docs) 提供逐小时网格预报，位置可能偏离机位。公开机位按需获取，缓存有效期 1 小时。`open-meteo` 表示新取，`cache` 表示有效缓存，`stale` 表示时段匹配的过期预报，`sample` 表示示例。无预报时默认只做天文规划。请看获取时间和来源，不能据此认定现场实时天气。 |
 | 出片指数 | 日景和星空分别按整点计分，考虑云量、能见度、风、太阳高度、降水和阵风。星空另参考暗夜等级和地平线上方的月光。含星空题材默认优先星空。推荐窗口按题材时段与每小时交集的中点评分，可能与整点分不同。经验规则未按实拍样本校准，未把局部山脊遮挡计入分数。 |
-| 卫星夜光 | [World Bank Light Every Night](https://registry.opendata.aws/wb-light-every-night/) 的 Suomi NPP VIIRS DNB 夜轨观测，经项目筛选后按夜平均，再取 **2025 年 10 月** 有效夜的中位数，单位 nW cm⁻² sr⁻¹。少于 3 夜标低样本，无观测留空。读数为卫星向上辐亮度，不能换算成当晚地面天空亮度或 Bortle 等级。 |
+| 卫星夜光 | [World Bank Light Every Night](https://registry.opendata.aws/wb-light-every-night/) 的 Suomi NPP VIIRS DNB 夜轨观测，经项目筛选后按夜平均，再取 **2025 年 12 月 5–31 日**（1–4 日无轨道清单，18 夜有合格像元）有效夜的中位数，单位 nW cm⁻² sr⁻¹。少于 3 夜标低样本，无观测留空。读数为卫星向上辐亮度，不能换算成当晚地面天空亮度或 Bortle 等级。 |
 
 ### 隐私与联网
 
@@ -171,7 +174,7 @@ cd zhuying-jjj
 | `night.moonless_windows` | 按 30、60、90 三个字符串键分别给出固定时长窗口或 null。天气推荐右端不计入，天文 `dark_windows` 的末分钟可选。整点评分的 `score_factors.missing_inputs` 和窗口的 `missing_inputs` 区分缺报与有效零值。 |
 | `GET /api/spots/ranking`、`GET /api/spots/compare` | 排名传时间轴起点 `at`，返回公开机位整点分和出行窗口 `items[].windows`。详情对应 `trip_windows`。对比传 `ids=1,2` 等 2 至 3 个编号，`start` 为窗口起点，`at` 为所选时刻。`items[].access` 提供难度 `difficulty`、依据 `basis` 和分数 `score`。站位存疑或难度未知时，`score` 和 `metrics[4]` 为 `null`，整组雷达图只画其余四项。 |
 | `sunrise.visible_window`、`sunset.visible_window` | 在整个黄金时段内重选的连续可见推荐，可能与原中点时段不重合。起止时间左闭右开，`visible_minutes` 为可选整分钟数，`midpoint` 为时间轴实际跳转时刻。无可确认的片段时为 null。星空窗口不含此字段。 |
-| `GET /api/spots/nightlights`、`GET /api/zones` | 夜光来源、投影、图层状态和校验值，以及独立的示意分区。实际夜光取值见机位 `properties.nightlight` 或预览返回的 `nightlight`。 |
+| `GET /api/spots/nightlights`、`GET /api/zones` | 夜光来源、投影、图层状态和校验值，以及分区的 `properties.observation` 统计。实际夜光取值见机位 `properties.nightlight` 或预览返回的 `nightlight`。 |
 | `POST /api/spots`、`PUT /api/spots/{id}`、`DELETE /api/spots/{id}` | 自建编号从 1000 开始。更新和删除需在查询串带原 `revision`，删除另需 `confirm=true`。遇 409 请刷新核对，内置机位禁止修改和删除。 |
 
 ## 维护者复现与隔离测试
@@ -207,7 +210,7 @@ npm.cmd install --prefix .tools/browser-test --no-save --no-package-lock --no-au
 
 - `scripts/prepare-horizons.py` 需要 NumPy 和 Pillow，读取公开机位和 Mapzen 地形瓦片，成功后替换 `data/horizons.json`。
 - `scripts/prepare-map-terrain.py` 复用已有的 `.tools/horizons/` 全域和机位缓存，在 `frontend/public/terrain/tiles/` 生成 z8–14 展示包。应先备齐地平线和剖面的瓦片缓存。静态服务需支持 HTTP Range，页面仅按视野读取所需片段。
-- `scripts/prepare-map-imagery.py` 读取固定区域和已核对的公开机位瓦片，生成 `frontend/public/terrain/eox-2020.bin`。缓存完整时可用 `--offline` 复算。
+- `scripts/prepare-map-imagery.py` 读取固定区域和已核对的公开机位瓦片，生成 `frontend/public/terrain/eox-2025.bin`。缓存完整时可用 `--offline` 复算。
 - `scripts/prepare-nightlights.py` 文件头列有依赖和命令，输出到 `.tools/nightlights/`。核对正式目录 `data/nightlights/` 的 `-sources.json`、`-checks.json` 和图层校验值。更换数据需同步校验 `backend/app/nightlights.py` 中的清单摘要以及 `frontend/public/nightlights/` 中的贴图。
 - `scripts/prepare-profiles.py` 需要 NumPy 和 Pillow，打包手选目标剖面所需的分块地形至 `data/profiles/`。以上预处理脚本首次运行会下载公开数据，输入缓存齐全后可加 `--offline` 离线复算。
 

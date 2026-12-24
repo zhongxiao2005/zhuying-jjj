@@ -252,9 +252,10 @@ def test_duplicate_attachment_and_invalid_identity_do_not_fall_back_to_first(cat
     assert notes.for_spot(SPOT)["photos"] == []
 
 
-def test_batch_review_preserves_database_geometry_and_all_demo_targets(client):
+def test_batch_review_preserves_station_geometry_and_unconfirmed_targets(client):
     originals = {s["id"]: s for s in json.loads((notes.DATA.parent / "spots.json").read_text(encoding="utf-8"))}
-    peaks = {p["id"]: p for p in json.loads((notes.DATA.parent / "peaks.json").read_text(encoding="utf-8"))}
+    peaks = {p["id"]: p for p in json.loads((notes.DATA.parent / "target-references.json").read_text(encoding="utf-8"))}
+    heights = {p["id"]: p["surface_m"] for p in json.loads((notes.DATA.parent / "surface.json").read_text(encoding="utf-8"))["targets"]}
     features = {f["id"]: f for f in read(client, "spots")["features"]}
     for sid in (9, 1, 2, 16, 18):
         spot = originals[sid]
@@ -262,7 +263,8 @@ def test_batch_review_preserves_database_geometry_and_all_demo_targets(client):
         assert features[sid]["geometry"]["coordinates"] == [spot["lng"], spot["lat"], spot["elevation"]]
         peak = peaks[spot["target_peak_id"]]
         assert props["target_peak"]["approximate"] is True
-        for key in ("id", "name", "lng", "lat", "elevation"):
+        assert props["target_peak"]["elevation"] == pytest.approx(heights[sid])
+        for key in ("id", "name", "lng", "lat", "reference"):
             assert props["target_peak"][key] == peak[key]
         data = props["field_notes"]
         assert "target" not in data and data["panorama"] is None

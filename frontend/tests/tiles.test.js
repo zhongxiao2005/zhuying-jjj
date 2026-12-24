@@ -16,8 +16,8 @@ async function localReader(t,decode) {
   // 每项测试使用独立缓存。读取项目实际影像包，仅模拟浏览器解码和画布。
   const { imageryTile } = await import('../src/clippedTiles.js?' + t.name)
   t.mock.method(globalThis,'fetch',async url => {
-    assert.equal(url,'/terrain/eox-2020.bin')
-    return new Response(await readFile(new URL('../public/terrain/eox-2020.bin',import.meta.url)))
+    assert.equal(url,'/terrain/eox-2025.bin')
+    return new Response(await readFile(new URL('../public/terrain/eox-2025.bin',import.meta.url)))
   })
   stubGlobal(t,'createImageBitmap',decode)
   stubGlobal(t,'OffscreenCanvas',class {

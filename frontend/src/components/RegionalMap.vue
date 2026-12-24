@@ -7,6 +7,7 @@ import { ScanSearch, Camera, Crosshair, MapPinned, Minus, Plus, Map as MapIcon, 
 import { addNightlights, initRegionalLayers, syncRegionalLayers, syncSector, regionAt, sightReason } from '../regionalLayers.js'
 import { extraPanoramas, hasPanorama } from '../preview/panoramas.js'
 import { imageryEvents, retrySatellite } from '../clippedTiles.js'
+import daily from '../preview/daily.json'
 import { skyRays } from '../directions.js'
 import { sunlight } from '../solar.js'
 import { overviewCamera, reliefScale } from '../terrainView.js'
@@ -25,6 +26,7 @@ const container = ref(null)
 const is3D = defineModel('is3D', { default: true })
 const ready = ref(false)
 const nightInfo = ref(null)
+const zoneStats = ref([])
 const nightError = ref('')
 const nightScale = computed(() => {
   const stops = Object.entries(nightInfo.value.overlay.ramp).sort(([a], [b]) => a - b)
@@ -44,8 +46,10 @@ const detailMissing = ref(false)
 const closeView = ref(false)
 const hdActive = ref(false)
 let hdTimer
-const base = computed(() => !closeView.value ? '本地卫星底图' :
-  !hdActive.value ? '本地卫星底图' : detailMissing.value ? '部分高清影像未载入' : '卫星底图 · ArcGIS 细节')
+const dailyState = ref('')
+const offlineBase = computed(() => props.layers.localOnly || props.layers.daily)
+const base = computed(() => props.layers.daily ? dailyState.value : !closeView.value ? '本地卫星底图 · 2025' :
+  !hdActive.value ? '本地卫星底图 · 2025' : detailMissing.value ? '部分高清影像未载入' : '卫星底图 · ArcGIS 细节')
 const missing = new Map()
 const exaggeration = ref(1)
 const center = { lng: 116.6, lat: 39.4 }
@@ -328,14 +332,47 @@ watch([ready, () => props.layers.nightlights], async ([loaded, show], _, cleanup
   }
 })
 
+watch([ready, () => props.layers.daily], async ([loaded, show], _, cleanup) => {
+  if (!loaded) return
+  const label = daily.satellite + ' 真彩色 · ' + daily.day
+  if (map.getLayer('daily')) {
+    map.setLayoutProperty('daily', 'visibility', show ? 'visible' : 'none')
+    dailyState.value = label
+    return
+  }
+  if (!show) return
+  dailyState.value = '正在读取单日影像'
+  const controller = new AbortController()
+  cleanup(() => controller.abort())
+  let image
+  try {
+    const response = await fetch(daily.url, {signal:AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])})
+    if (!response.ok) throw new Error('影像缺失')
+    image = await createImageBitmap(await response.blob())
+    if (controller.signal.aborted) return image.close()
+    if (image.width !== daily.width || image.height !== daily.height) throw new Error('影像尺寸异常')
+    map.addSource('daily', {type:'image', coordinates:daily.coordinates})
+    map.getSource('daily').updateImage({ image })
+    map.addLayer({id:'daily', type:'raster', source:'daily', paint:{'raster-fade-duration':0}}, 'relief')
+    dailyState.value = label
+  } catch (err) {
+    if (controller.signal.aborted) return
+    console.warn('单日影像', err)
+    if (map.getLayer('daily')) map.removeLayer('daily')
+    if (map.getSource('daily')) map.removeSource('daily')
+    image?.close()
+    dailyState.value = '单日影像加载失败，显示 2025 底图'
+  }
+})
+
 function addSatellite() {
   const common = { type:'raster', tileSize:256, bounds:[113.4,36,119.95,42.7] }
   map.addSource('local-image', {
     ...common, maxzoom:12, tiles:['jjj://local/{z}/{x}/{y}'],
-    attribution:'<a href="https://cloudless.eox.at/">EOxCloudless</a> by <a href="https://maps.eox.at/">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2020) · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>',
+    attribution:'<a href="https://cloudless.eox.at/">EOxCloudless</a> by <a href="https://maps.eox.at/">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2025) · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>',
   })
   map.addLayer({id:'image',type:'raster',source:'local-image',paint:{'raster-fade-duration':0}})
-  initRegionalLayers(map)
+  initRegionalLayers(map, rows => { zoneStats.value = rows })
   addTerrainSources()
   map.addSource('satellite', {
     ...common, maxzoom:18, tiles:['jjj://arcgis/{z}/{x}/{y}'], attribution:'Esri World Imagery',
@@ -354,13 +391,17 @@ function pauseDetails() {
   map.setLayoutProperty('online-image','visibility','none')
 }
 function resumeDetails() {
-  if (!ready.value || hdActive.value || !closeView.value || map.isMoving()) return false
+  if (!ready.value || hdActive.value || !closeView.value || offlineBase.value || map.isMoving()) return false
   clearTimeout(hdTimer)
   hdActive.value = true
   busy.value = true
   map.setLayoutProperty('online-image','visibility','visible')
   return true
 }
+watch(offlineBase, local => {
+  if (local) pauseDetails()
+  else resumeDetails()
+})
 function missingInView() {
   if (!ready.value || !missing.size || !closeView.value) return []
   // 用与影像源相同的细节级别判断可见块，避免不同缩放级别的旧错误一直触发重试。
@@ -380,7 +421,7 @@ function tileResult({detail}) {
 let retryOnIdle = false
 function retryImages() {
   retrySatellite()
-  if (!ready.value || !missing.size) return
+  if (!ready.value || offlineBase.value || !missing.size) return
   if (busy.value || map.isMoving()) { retryOnIdle = true; return }
   const visible = missingInView()
   if (visible.length) {
@@ -419,7 +460,7 @@ onMounted(() => {
       maxCanvasSize: props.recovery ? [2048,1536] : [3072,2160],
       maxTileCacheSize:64, maxTileCacheZoomLevels:2, cancelPendingTileRequestsWhileZooming:true,
       style: { version: 8, sources: {}, layers: [{id:'ground', type:'background', paint:{'background-color':'#081321'}}] },
-      attributionControl: { compact: true },
+      attributionControl: { compact: true, customAttribution:'<a href="https://worldview.earthdata.nasa.gov/">单日影像 · NASA EOSDIS GIBS / VIIRS</a>' },
     })
   } catch (e) {
     warning.value = '地图需要浏览器开启 WebGL 2 硬件加速'
@@ -537,15 +578,26 @@ onBeforeUnmount(() => {
   </div>
   <div v-if="layers.nightlights && !picking && !inspecting" class="glass night-key" role="status" aria-label="卫星夜光图例">
     <template v-if="nightInfo">
-      <span :title="nightInfo.limitations">VIIRS {{ nightInfo.period }} 月中位数 · {{ nightInfo.units }}</span>
+      <span :title="nightInfo.limitations">VIIRS {{ nightInfo.period }} 中位数 · {{ nightInfo.units }}</span>
       <i :style="{ background: nightScale }" :title="nightInfo.overlay.notes"></i>
       <div><span>0</span><span>2</span><span>15</span><span>100+</span></div>
-      <p>色带为概览，读数按原始像元</p>
+      <p>{{ nightInfo.period === '2025-12' ? '5–31 日观测 · 1–4 日缺档' : '色带为概览，读数按原始像元' }}</p>
       <a href="https://registry.opendata.aws/wb-light-every-night/" target="_blank" rel="noopener noreferrer"
         :title="nightInfo.attribution">World Bank · NOAA · 密歇根大学</a>
     </template>
     <span v-else>{{ nightError || '正在读取卫星夜光…' }}</span>
   </div>
+  <details v-if="layers.zones && !picking && !inspecting && zoneStats.length" class="glass night-key zone-stats">
+    <summary>分区夜光 · {{ zoneStats[0].observation.period }}</summary>
+    <p>示意范围内的像元中位数 · {{ zoneStats[0].observation.units }}</p>
+    <div v-for="z in zoneStats" :key="z.id">
+      <span>{{ z.name }}</span>
+      <b>{{ z.observation.median?.toFixed(2) ?? '缺测' }}</b>
+      <span>{{ Math.round(100*z.observation.usable/z.observation.cells) }}%</span>
+    </div>
+    <p>右列为至少 3 夜有效的像元占比。<br>12 月 5–31 日 · VIIRS，非地面暗夜等级。</p>
+    <a href="https://registry.opendata.aws/wb-light-every-night/" target="_blank" rel="noreferrer">World Bank · NOAA · 密歇根大学</a>
+  </details>
   <div class="map-status" role="status">
     {{ warning || [base, is3D && localTerrain && '本地概览地形', is3D && '高程 ×' + exaggeration, auxiliaryLight && '夜间辅助光', is3D && !picking && (touchOnly ? '双指旋转和俯仰' : orbiting ? '左键横拖旋转 · 竖拖俯仰 · Esc 退出' : 'Alt + 左键旋转'), busy && '加载中',
       sector && '镜头水平视角 ' + sector.fov.toFixed(2) + '°',
@@ -572,7 +624,7 @@ onBeforeUnmount(() => {
     <button v-if="!picking && !panoramaOpen && hasPanorama(spot)" class="pano-tool"
       title="进入 360° 摄影师视角" @click="enterPanorama(spot)"><Camera />摄影师视角</button>
   </div>
-  <button v-if="ready && !picking && closeView && detailMissing" class="glass retry-images"
+  <button v-if="ready && !picking && closeView && !offlineBase && detailMissing" class="glass retry-images"
     :disabled="busy" @click="retryImages">重试高清影像</button>
 </template>
 
@@ -592,6 +644,11 @@ onBeforeUnmount(() => {
 .night-key i { display:block; margin:5px 0 2px; height:6px; border-radius:3px }
 .night-key div { display:grid; grid-template-columns:24% 36% auto max-content }
 .night-key a { color:var(--muted) }
+.zone-stats { max-height:38vh; overflow:auto; pointer-events:auto }
+.zone-stats summary { cursor:pointer }
+.zone-stats div { grid-template-columns:1fr 44px 40px; line-height:1.85 }
+.zone-stats b,.zone-stats div span:last-child { text-align:right }
+.zone-stats p { color:var(--muted); margin:5px 0 }
 @media(max-width:920px) { .night-key { top:auto; left:var(--gap); bottom:calc(var(--bottom) + 50px) } }
 .ray-key { position:absolute; left:50%; bottom:calc(var(--bottom) + 4px); transform:translateX(-50%); padding:8px 12px; border-radius:10px; font-size:12px; display:flex; gap:10px; align-items:center; pointer-events:none; white-space:nowrap }
 .ray-key span { display:flex; align-items:center; gap:4px }
