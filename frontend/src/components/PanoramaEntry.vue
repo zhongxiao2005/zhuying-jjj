@@ -7,7 +7,7 @@ import { photoAlbum } from '../preview/photos.js'
 import OnlinePanorama from './OnlinePanorama.vue'
 
 const props = defineProps({ spot: { type: Object, required: true } })
-const emit = defineEmits(['open','album'])
+const emit = defineEmits(['open','album','online'])
 const count = computed(() => photoAlbum(props.spot).length)
 const panorama = computed(() => panoramaFor(props.spot))
 const picker = ref(null)
@@ -75,7 +75,7 @@ function confirmImport() {
       <button v-if="count" type="button" :class="panorama ? 'directory' : 'open'" @click="emit('album')">
         <span class="title"><Camera />查看实景 · {{ count === 1 ? '单张原片' : count + ' 张原片' }}</span>
       </button>
-      <OnlinePanorama :spot="spot" />
+      <OnlinePanorama :spot="spot" @view="emit('online')" />
       <div class="row options">
         <span v-if="panorama">{{ panorama.file ? '仅本页' : panorama.date || '拍摄日期未知' }}</span>
         <button v-else type="button" class="import" @click="picker.click()"><ImagePlus />导入本地全景</button>

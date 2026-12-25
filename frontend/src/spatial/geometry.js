@@ -9,19 +9,44 @@ export function rectangle([[x,y],[u,v]]) {
 }
 export const same = (a,b) => a?.[0]===b[0] && a[1]===b[1]
 
+// 射线判定与面积积分使用经纬度直边。直接投影两端再连线会改变斜边的位置。
+// 只给绘制用的副本插值，含最后一条闭合边。京津冀内每段纬差不超过 0.01°，
+// 墨卡托投影弦高折算地面小于 3 cm。经线和纬线投影后仍是直线。
+export function displayEdges(vertices, closed) {
+  if (vertices.length < 2) return vertices
+  const out = [vertices[0]]
+  const count = closed ? vertices.length : vertices.length - 1
+  for (let i=0; i<count; i++) {
+    const [x,y] = vertices[i]
+    const next = vertices[(i+1) % vertices.length]
+    const dx = next[0]-x, dy = next[1]-y
+    const pieces = dx ? Math.min(1024, Math.ceil(Math.abs(dy)/0.01)) : 1
+    for (let j=1; j<pieces; j++) out.push([x+dx*j/pieces, y+dy*j/pieces])
+    out.push(next)
+  }
+  return out
+}
+
 export function parseVertices(text) {
   return text.trim().split(/\n|;|；/).map(line => {
-    const pair = line.trim().split(/[,，\s]+/).map(s=>s ? Number(s) : NaN)
+    const pair = line.trim().split(/\s*[,，]\s*|\s+/).map(s=>s ? Number(s) : NaN)
     if (pair.length!==2 || !pair.every(Number.isFinite) || Math.abs(pair[0])>180 || Math.abs(pair[1])>85)
       throw Error('每行填写经度和纬度，用逗号分隔。纬度限 ±85°。')
     return pair
   })
 }
 
-// 叉积符号。容差仅吸收双精度运算的末位误差。
+// 十进制经纬度在相减前就有舍入误差。经度误差对叉积的影响随纬度跨度增长，反之亦然。
+// 用三点的跨度保证交换边的起终点时容差一致，避免固定缓冲距离吞掉邻近的区外点。
 function side([x,y],[u,v],[a,b]) {
-  const l = (u-x)*(b-y), r = (v-y)*(a-x)
-  return Math.abs(l-r) <= 8*Number.EPSILON*(Math.abs(l)+Math.abs(r)) ? 0 : Math.sign(l-r)
+  const det = (u-x)*(b-y) - (v-y)*(a-x)
+  const spanX = Math.max(x,u,a) - Math.min(x,u,a)
+  const spanY = Math.max(y,v,b) - Math.min(y,v,b)
+  const tolerance = 4 * Number.EPSILON * (
+    Math.max(Math.abs(x),Math.abs(u),Math.abs(a))*spanY +
+    Math.max(Math.abs(y),Math.abs(v),Math.abs(b))*spanX
+  )
+  return Math.abs(det) <= tolerance ? 0 : Math.sign(det)
 }
 function between([x,y],[u,v],[a,b]) {
   return a>=Math.min(x,u) && a<=Math.max(x,u) && b>=Math.min(y,v) && b<=Math.max(y,v)

@@ -10,8 +10,7 @@ if not exist node_modules\.bin\vite.cmd (
   call npm.cmd ci --no-audit --no-fund
   if errorlevel 1 goto failed
 )
-rem Keep Vite in its own console so closing the launcher does not stop it.
-start "WEBGIS - 5173 - Ctrl+C to stop" /min "%ComSpec%" /d /c "npm.cmd run dev"
+node.exe ..\scripts\frontend-control.cjs start
 if errorlevel 1 goto failed
 :verify
 node.exe ..\scripts\wait-frontend.cjs wait
@@ -20,5 +19,5 @@ if /i not "%BROWSER%"=="none" start "" "%APP_URL%"
 exit /b 0
 :failed
 echo Unable to start. Check Node.js, npm and port 5173.
-pause
+if /i not "%~1"=="from-launcher" pause
 exit /b 1

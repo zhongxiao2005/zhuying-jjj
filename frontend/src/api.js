@@ -1,6 +1,7 @@
 // 浏览器只访问当前站点，开发和预览时由 Vite 将 /api 转发给本机 FastAPI。
 export async function request(path, options = {}) {
-  const timeout = AbortSignal.timeout(options.timeout ?? 12_000)
+  // 最多依次核验四个本机端口，每个 3 秒，另给业务请求预留 3 秒。
+  const timeout = AbortSignal.timeout(options.timeout ?? 15_000)
   const response = await fetch('/api' + path, {
     signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
     method: options.method ?? (options.body ? 'POST' : 'GET'),
@@ -24,7 +25,6 @@ function toSpot({ properties, geometry }) {
 }
 
 export async function listSpots() {
-  // 旧版服务并存时需依次核验最多三个本机端口，沿用 12 秒的请求上限。
   const result = await request('/spots')
   if (!result.features.length) throw new Error('尚未导入机位')
   return result.features.map(toSpot)

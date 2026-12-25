@@ -1,12 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fixture from './cases.json' with {type:'json'}
+import notes from '../../../data/field-notes.json' with {type:'json'}
 import { spots } from '../../src/demo.js'
 import { describe, csv, geojson } from '../../src/spatial/statistics.js'
 
 for (const {id,input,expected} of fixture.cases.filter(c=>c.id.startsWith('S4'))) {
+  const selected = input.ids ? input.ids.map(key=>spots.find(s=>s.id===key)) : spots
   test(id, () => {
-    const selected = input.ids ? input.ids.map(key=>spots.find(s=>s.id===key)) : spots
     const {records,region,themes,levels,elevation,media} = describe(selected,true)
     assert.equal(records.length,expected.count)
     assert.deepEqual(region,expected.region)
@@ -17,11 +18,23 @@ for (const {id,input,expected} of fixture.cases.filter(c=>c.id.startsWith('S4'))
     assert.deepEqual(media,expected.offline_demo)
     assert.equal(records.length>0,expected.export_enabled)
     assert.ok(records.every(r=>r.has_online_panorama===null))
+    assert.ok(geojson(records).features.every(f=>f.properties.has_online_panorama===null))
+    assert.ok(csv(records).trimEnd().split('\r\n').slice(1).every(line=>line.endsWith(',')))
     if (expected.point_7) {
       const {features} = geojson(records)
       assert.deepEqual(features.map(f=>f.properties.id),expected.geojson_ids)
       assert.deepEqual(features.find(f=>f.properties.id===7).geometry.coordinates,expected.point_7)
     }
+  })
+  test(id + ' 公开资料按机位去重，外站参考不计入站内全景', () => {
+    const {records,media} = describe(selected.map(s=>({...s, field_notes:notes.find(n=>n.spot_id===s.id)})))
+    assert.equal(records.length,expected.count)
+    assert.deepEqual(media,expected.api_catalog)
+    const exported = geojson(records).features.map(f=>f.properties)
+    assert.deepEqual(exported.filter(r=>r.has_online_panorama).map(r=>r.id).sort((a,b)=>a-b),expected.online_panorama_ids)
+    assert.ok(exported.every(r=>r.has_panorama !== r.has_online_panorama))
+    assert.doesNotMatch(csv(records), /https?:\/\//)
+    assert.doesNotMatch(JSON.stringify(exported), /https?:\/\//)
   })
 }
 test('0 米、缺失值和重复题材，不计私有素材',()=>{

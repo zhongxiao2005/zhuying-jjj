@@ -18,7 +18,7 @@ const fields = [
 
 <template>
   <details class="more shooting-guide">
-    <summary>机位介绍与拍摄建议<span v-if="guide"> · 开放限制</span></summary>
+    <summary>机位介绍与拍摄建议<span v-if="guide"> · {{ guide.access ? '开放限制' : '取景参考' }}</span></summary>
     <p v-if="spot.description">{{ spot.description }}</p>
     <div class="guide-light" role="group" aria-label="所选时刻取景参考">
       <strong>{{ dateLabel(ms) }} {{ clock(ms) }} · 取景参考</strong>
@@ -26,15 +26,18 @@ const fields = [
     </div>
     <section v-if="guide" class="guide-reviewed" aria-label="已审核摄影攻略">
       <p><strong>摄影攻略 · 景区参考 · {{ notes.reviewed_on }} 已审核</strong></p>
-      <p><b>路线与开放限制</b> {{ guide.access }}</p>
-      <p class="access-notice">开放信息于 {{ guide.checked }} 查证，不代表今天开放。出发前请核对管理方最新公告。</p>
+      <template v-if="guide.access">
+        <p><b>路线与开放限制</b> {{ guide.access }}</p>
+        <p class="access-notice">开放信息于 {{ guide.checked }} 查证，不代表今天开放。出发前请核对管理方最新公告。</p>
+      </template>
+      <p v-else class="access-notice">景观资料于 {{ guide.checked }} 查证，开放时间和现场通行条件待核实。</p>
       <ul v-if="sources.length" class="sources" aria-label="攻略查证来源">
         <li v-for="source in sources" :key="source.url">
           <a :href="source.url" target="_blank" rel="noopener noreferrer">{{ source.label }}</a>
         </li>
       </ul>
       <template v-for="[key,label] in fields" :key="key">
-        <p v-if="guide[key]"><b>{{ label }}</b> {{ guide[key] }}</p>
+        <p v-if="guide[key] && (key !== 'difficulty' || guide.access)"><b>{{ label }}</b> {{ guide[key] }}</p>
       </template>
       <p>构图和方向以文中取景处为准。焦段和曝光仅作建议，实拍参数以原片记录为准。</p>
     </section>

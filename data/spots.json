@@ -27,5 +27,7 @@
   {"id":26,"name":"沧州铁狮子","lng":117.015889,"lat":38.206056,"region":"河北","elevation":8,"bortle_level":6,"themes":["古建","日落"],"target_peak_id":26},
   {"id":27,"name":"颐和园谐趣园","lng":116.276,"lat":39.9991,"region":"北京","elevation":55,"bortle_level":9,"themes":["水景","古建","园林"],"target_peak_id":27},
   {"id":28,"name":"正阳门广场","lng":116.397888,"lat":39.900977,"region":"北京","elevation":54,"bortle_level":9,"themes":["都市","古建","蓝调"],"target_peak_id":28},
-  {"id":29,"name":"慕田峪长城敌楼","lng":116.57,"lat":40.4329,"region":"北京","elevation":432,"bortle_level":5,"themes":["长城","山景","古建"],"target_peak_id":29}
+  {"id":29,"name":"慕田峪长城敌楼","lng":116.57,"lat":40.4329,"region":"北京","elevation":432,"bortle_level":5,"themes":["长城","山景","古建"],"target_peak_id":29},
+  {"id":30,"name":"唐山南湖·丹凤朝阳广场","lng":118.1516075,"lat":39.6017022,"region":"河北","elevation":15,"bortle_level":8,"themes":["水景","都市","蓝调"],"target_peak_id":null},
+  {"id":31,"name":"廊坊隆福寺广场","lng":116.634261,"lat":39.5340509,"region":"河北","elevation":19,"bortle_level":8,"themes":["古建","日落"],"target_peak_id":null}
 ]

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { planURL } from '../planLink.js'
-import { siteReview } from '../preview/fieldNotes.js'
+import { regionWarning, siteReview } from '../preview/fieldNotes.js'
 const props = defineProps({ spot: Object, plan: Object, online:Boolean })
 defineEmits(['edit'])
 const coordinates = computed(() => props.spot.lng.toFixed(6) + ',' + props.spot.lat.toFixed(6))
@@ -9,6 +9,7 @@ const copied = ref('')
 const manual = ref('')
 const navigating = ref(false)
 const review = computed(() => siteReview(props.spot))
+const regionNote = computed(() => regionWarning(props.spot))
 let timer
 async function copy(value, message) {
   clearTimeout(timer)
@@ -42,6 +43,7 @@ function navigate() {
     <input v-if="manual" readonly aria-label="待复制内容" :value="manual" @focus="$event.target.select()">
     <div v-if="navigating" class="confirm">
       <span>将向高德地图提供此处坐标。机位可能偏离可通行道路，请核对目的地。</span>
+      <span v-if="regionNote" class="access-note">{{ regionNote }}</span>
       <span v-if="spot.station?.needs_check">该点海拔待核对。导航目的地是所选坐标，可能与同名山顶或观景台相距较远。</span>
       <span v-if="review" class="access-note">站位{{ review.status }} · {{ review.access_note }}（{{ review.checked }} 查证）</span>
       <span v-else-if="!online && !spot.is_custom && !spot.temporary" class="access-note">未取得通行核查资料。请先查当日开放公告，勿按示例坐标直接进山。</span>

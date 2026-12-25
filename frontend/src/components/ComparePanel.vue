@@ -274,11 +274,16 @@ watch(radar, (element, _, onCleanup) => {
   overflow: auto;
   overscroll-behavior: contain;
   pointer-events: auto;
-  padding: 16px 20px;
+  padding: 0 20px 16px;
+  --heading: 54px;
+  scroll-padding-top: var(--heading);
   font-variant-numeric: tabular-nums;
 }
 header, .add, .chosen, .close { display: flex; align-items: center; gap: 6px; }
-header { gap: 9px; }
+header {
+  gap: 9px; height: var(--heading); position: sticky; top: 0;
+  background: #101b29; z-index: 2;
+}
 h2, p { margin: 0; }
 h2 { font-size: 16px; font-weight: 600; }
 .count, .note, .waiting, th { color: var(--muted); }
@@ -306,7 +311,11 @@ h2 { font-size: 16px; font-weight: 600; }
 .waiting { padding: 22px 0 9px; text-align: center; font-size: 13px; }
 .waiting .chosen { margin: 0 auto 12px; }
 .radar { height: 182px; width: 100%; }
-table { table-layout: fixed; width: 100%; border-collapse: collapse; font-size: 13px; }
+table { table-layout: fixed; width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+thead th {
+  position:sticky; top:var(--heading); z-index:1;
+  background:#101b29; box-shadow:0 1px var(--line);
+}
 th, td { padding: 6px 1px; border-top: 1px solid var(--line); text-align: center; }
 th { font-size: 12px; font-weight: 400; }
 th:first-child { text-align: left; width: 19%; }
@@ -330,7 +339,7 @@ tbody tr:nth-child(-n+2) td { font-weight: 600; }
   .compare { width: min(500px, 100vw - 24px); }
 }
 @media (max-width: 520px), (max-height: 650px) {
-  .compare { top: 50%; max-height: calc(100dvh - 36px); padding: 14px; }
+  .compare { top: 50%; max-height: calc(100dvh - 36px); padding: 0 14px 14px; --heading: 48px; }
   header { gap: 5px; }
   .radar { height: 154px; }
   th, td { padding-block: 5px; }

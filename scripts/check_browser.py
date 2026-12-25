@@ -9,6 +9,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -22,6 +23,7 @@ sys.path.insert(0, str(ROOT / 'backend'))
 from app import spatial, weather
 from app.db import cursor
 from app.main import app
+from app.routers import cloud_profiles, clouds, fy_clouds
 from seed import seed
 
 
@@ -45,7 +47,8 @@ def check_sun_trip(target, schema, *, night=False):
                        check=True, cwd=ROOT, timeout=90)
 
 
-SUITES = ("browser", "mobile", "scenes", "album", "map", "refresh", "private_weather", "field_batch", "plans", "sun_trip", "night_trip")
+SUITES = ("browser", "mobile", "scenes", "album", "map", "basemap", "refresh", "private_weather", "field_batch",
+          "plans", "sun_trip", "night_trip", "spatial", "spatial_touch", "clouds", "volume", "recovery", "fy_daily")
 
 
 def run(suites=SUITES):
@@ -106,5 +109,13 @@ def run(suites=SUITES):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--only", nargs="+", choices=SUITES, help="仅运行指定的隔离验收场景")
-    run(parser.parse_args().only or SUITES)
+    parser.add_argument("--only", nargs="+", choices=(*SUITES, "spatial_lab"), help="仅运行指定的隔离验收场景，独立调试页需单独构建")
+    # 离线模式也会清理过期帧。风云心跳、红外图、分层预报与立体云都使用临时目录。
+    with TemporaryDirectory() as temp:
+        root = Path(temp)
+        grids = {key: clouds.CloudCache(key, cache.plan, cache.load, root)
+                 for key, cache in clouds._caches.items()}
+        with (patch.object(fy_clouds, "_cache", fy_clouds.FyCache(root / "fy4b", root / "profile")),
+              patch.object(clouds, "_caches", grids),
+              patch.object(cloud_profiles, "_cache", cloud_profiles.ProfileCache(root / "volume"))):
+            run(parser.parse_args().only or SUITES)

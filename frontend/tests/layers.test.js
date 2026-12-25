@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { endpoint, skyRays } from '../src/directions.js'
-import { addNightlights, initRegionalLayers, regionAt, setLayer, sightReason, syncRegionalLayers, syncSector, targetProblem } from '../src/regionalLayers.js'
+import { addNightlights, initRegionalLayers, refreshZones, regionAt, setLayer, sightReason, syncDaily, syncRegionalLayers, syncSector, targetProblem } from '../src/regionalLayers.js'
 import { distances, photoLocation } from '../src/preview/photos.js'
+import daily from '../src/preview/daily.json' with { type: 'json' }
 
-const manifest = JSON.parse(readFileSync(new URL('../../data/nightlights/viirs-202510.json', import.meta.url), 'utf8'))
-const url = '/nightlights/viirs-202510.png'
+const manifest = JSON.parse(readFileSync(new URL('../../data/nightlights/viirs-202512.json', import.meta.url), 'utf8'))
+const url = '/nightlights/viirs-202512.png'
 const info = { ...manifest, available: true, overlay: { ...manifest.overlay, available: true, url } }
 
 function testMap() {
@@ -32,10 +33,10 @@ function testMap() {
   }
 }
 
-function stubNightlights(t, decode) {
+function stubRaster(t, decode) {
   t.mock.method(globalThis, 'fetch', async path => {
-    if (path === '/api/zones') return Response.json({ features: [] })
     if (path === '/api/spots/nightlights') return Response.json(info)
+    if (path === daily.url) return new Response('webp')
     assert.equal(path, url)
     return new Response('png')
   })
@@ -56,8 +57,7 @@ test('坐标输入、点选与计划恢复使用相同的区内和距离限制',
   assert.equal(targetProblem(origin,{lng:115.52,lat:39.97}),'')
 })
 
-test('镜头水平扇形按米数跨正北、闭环并位于裁剪层下，收起即清除', t => {
-  stubNightlights(t, async () => ({}))
+test('镜头水平扇形按米数跨正北、闭环并位于裁剪层下，收起即清除', () => {
   const map = testMap()
   initRegionalLayers(map)
   const order = map.layers.map(l => l.id)
@@ -73,9 +73,80 @@ test('镜头水平扇形按米数跨正北、闭环并位于裁剪层下，收�
   assert.deepEqual(source.data.features,[])
 })
 
+test('年度底图与单日真彩色互斥，单日图位于晕渲下方，切回二维隐藏，再开无需重复解码', async t => {
+  const layers = {localOnly:true, daily:false, buildings:true, zones:true}
+  setLayer(layers,'daily',true)
+  assert.deepEqual(layers,{localOnly:false,daily:true,buildings:true,zones:true})
+  setLayer(layers,'localOnly',true)
+  assert.deepEqual(layers,{localOnly:true,daily:false,buildings:true,zones:true})
+  const map = testMap(), signal = new AbortController().signal
+  initRegionalLayers(map)
+  map.addLayer({id:'relief'}, 'zones')
+  let decodes = 0
+  stubRaster(t, async blob => {
+    assert.equal(await blob.text(), 'webp')
+    decodes++
+    return {width:daily.width,height:daily.height}
+  })
+  await syncDaily(map,false,signal)
+  assert.equal(decodes,0)
+  await syncDaily(map,true,signal)
+  assert.deepEqual(map.getSource('daily').coordinates,daily.coordinates)
+  const order = map.layers.map(l => l.id)
+  assert.ok(order.indexOf('daily') > order.indexOf('image') && order.indexOf('daily') < order.indexOf('relief'))
+  await syncDaily(map,false,signal)
+  assert.equal(map.getLayer('daily').layout.visibility,'none')
+  await syncDaily(map,true,signal)
+  assert.equal(map.getLayer('daily').layout.visibility,'visible')
+  assert.equal(decodes,1)
+})
+
+test('单日图解码期间取消或尺寸错误均释放位图，不注册来源、不覆盖兜底图层', async t => {
+  const map = testMap(), controller = new AbortController()
+  let closed = 0
+  stubRaster(t, async () => {
+    controller.abort()
+    return {width:1,height:1,close(){ closed++ }}
+  })
+  await syncDaily(map,true,controller.signal)
+  await assert.rejects(syncDaily(map,true,new AbortController().signal),/尺寸/)
+  assert.equal(closed,2)
+  assert.equal(map.sources.size,0)
+  assert.deepEqual(map.layers,[{id:'image'}])
+})
+
+test('重连后同步分区和统计，忽略无效观测和已取消的旧响应，离线保留示意区', async t => {
+  const map = testMap(), signal = new AbortController().signal
+  initRegionalLayers(map)
+  const source = map.getSource('zones'), original = source.data
+  const pending = Promise.withResolvers()
+  const remote = t.mock.method(globalThis,'fetch',async () => Response.json({}, {status:503}))
+  await assert.rejects(refreshZones(map,signal), {status:503})
+  assert.equal(source.data,original)
+  const old = new AbortController()
+  remote.mock.mockImplementation(async () => pending.promise)
+  const first = refreshZones(map,old.signal)
+  old.abort()
+  const {period, units, zones} = JSON.parse(readFileSync(new URL('../../data/nightlights/viirs-202512-zones.json',import.meta.url)))
+  const features = zones.map(({id,name,median,cells,usable},i) => ({
+    ...original.features[i], properties:{id,name,observation:{period,units,median,cells,usable}},
+  }))
+  features.push({properties:{name:'缺资料'}}, {properties:{observation:{period,units,median:1,cells:0,usable:0}}})
+  remote.mock.mockImplementation(async path => {
+    assert.equal(path,'/api/zones')
+    return Response.json({features})
+  })
+  const rows = await refreshZones(map,signal)
+  assert.equal(rows.length,7)
+  assert.equal(rows[0].observation.median,21.12)
+  pending.resolve(Response.json(original))
+  assert.deepEqual(await first,[])
+  assert.deepEqual(source.data.features,features)
+})
+
 test('夜光图层按元数据四角定位，位于不透明区域遮罩和视线下，和示意区互斥', async t => {
   const image = {}
-  stubNightlights(t, async () => image)
+  stubRaster(t, async () => image)
   const map = testMap()
   initRegionalLayers(map)
   const layers = { zones: true, borders: false }
@@ -110,7 +181,7 @@ test('旧后端、缺失图层和损坏的贴图不会注册半成品数据源',
   fetchMock.mock.mockImplementation(async () => Response.json({ available: false }))
   await assert.rejects(addNightlights(map, signal), /不可用/)
   fetchMock.mock.restore()
-  stubNightlights(t, async () => { throw new Error('损坏的贴图') })
+  stubRaster(t, async () => { throw new Error('损坏的贴图') })
   await assert.rejects(addNightlights(map, signal), /损坏/)
   assert.equal(map.sources.size, 0)
   assert.deepEqual(map.layers, [{ id: 'image' }])
@@ -120,7 +191,7 @@ test('解码期间关闭夜光图层会释放图片，避免延迟响应把图�
   const controller = new AbortController()
   const map = testMap()
   let closed = false
-  stubNightlights(t, async () => {
+  stubRaster(t, async () => {
     controller.abort()
     return { close() { closed = true } }
   })
@@ -130,8 +201,7 @@ test('解码期间关闭夜光图层会释放图片，避免延迟响应把图�
   assert.deepEqual(map.layers, [{ id: 'image' }])
 })
 
-test('机位与目标坐标变化时目标视线同步更新，清空目标后隐藏', t => {
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ features: [] }))
+test('机位与目标坐标变化时目标视线同步更新，清空目标后隐藏', () => {
   const map = testMap()
   initRegionalLayers(map)
   const spot = { lng: 116, lat: 40, target_peak: { lng: 116.1, lat: 40.1 } }
@@ -169,8 +239,20 @@ test('26 个统一偏移目标只保留名称，旧接口未标记的演示坐�
   }
 })
 
-test('目标切换为示意时清除旧线，日月方向和机位不变，可靠坐标可以恢复方向线', t => {
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ features: [] }))
+test('未核实机位仅展示地标参考或待核实提示，不用来源附带的经纬度绘制目标线', () => {
+  const map = testMap()
+  initRegionalLayers(map)
+  const target = {name:'示例山',lng:null,lat:null,approximate:true,status:'待核实'}
+  const spot = {lng:116,lat:40,target_peak:target}
+  assert.match(sightReason(spot),/位置待核实/)
+  target.reference = {lng:116.2,lat:40.2}
+  assert.match(sightReason(spot),/地标参考点/)
+  syncRegionalLayers(map,{sight:true},spot)
+  assert.equal(map.getLayer('sight').layout.visibility,'none')
+  assert.deepEqual(map.getSource('aim').data.features,[])
+})
+
+test('目标切换为示意时清除旧线，日月方向和机位不变，可靠坐标可以恢复方向线', () => {
   const map = testMap()
   initRegionalLayers(map)
   const sky = { type: 'FeatureCollection', features: [{ properties: { label: '太阳' } }] }

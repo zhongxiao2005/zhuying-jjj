@@ -36,6 +36,8 @@ async function verify(page) {
     const target = request.url()
     if (/^(data|blob):/.test(target)) return route.continue()
     if (!target.startsWith(url)) return route.abort()
+    if (request.method() === 'POST' && target === url + 'api/clouds/fy4b/start')
+      return route.fulfill({json:{source:'fy4b',status:'offline',frames:[]}})
     if (target === preview && request.method() === 'POST') {
       const body = request.postDataJSON()
       calls.push(body)

@@ -2,7 +2,7 @@ import { bearingTo } from './alignment.js'
 import { spots as offlineSpots, sunTimes } from './demo.js'
 import { isFresh, sourceLabel, weatherAt } from './forecast.js'
 import { moonTerrainAt, terrainAt } from './horizon.js'
-import { stationWarning } from './preview/fieldNotes.js'
+import { regionWarning, siteReview, stationWarning } from './preview/fieldNotes.js'
 import { gapLabel } from './scoreInputs.js'
 import { directionAt } from './solar.js'
 import { stationOf } from './station.js'
@@ -35,7 +35,7 @@ function lensLine(lens) {
     (lens.portrait ? '竖构图' : '横构图') + '   ·   焦距 ' + lens.focal + ' mm'
 }
 
-function weatherLines(spot, ms, start, forecast, now, theme) {
+function weatherLines(spot, ms, start, forecast, now, theme, showDemo) {
   const source = forecast?.source
   const fetched = Date.parse(forecast?.meta?.fetched_at)
   const expires = Date.parse(forecast?.meta?.expires_at)
@@ -48,7 +48,7 @@ function weatherLines(spot, ms, start, forecast, now, theme) {
     finite(expires) ? '原预报到期 ' + stamp(expires) : '请重新获取预报。']
   if (!provider || !isFresh(forecast, now) || !validDates || !row ||
       (row.source && !['cache','open-meteo'].includes(row.source))) {
-    const reason = source === 'sample' ? '示例天气' : source === 'loading' ? '预报加载中'
+    const reason = source === 'sample' && showDemo ? '示例天气' : source === 'loading' ? '预报加载中'
       : provider && !validDates ? '预报时效未确认' : '暂无有效预报'
     return [reason + '，仅供天文规划。', '出发前请重新查询天气。']
   }
@@ -106,7 +106,9 @@ export function planCardData(draft, forecast, now = Date.now()) {
   const moonStatus = moonTerrainAt(ms, forecast)?.status
   const lunar = {visible:'月心高于山脊',blocked:'山脊遮挡月心',below_horizon:'月心在地平线下',on_horizon:'月心恰在地平线'}
   const station = stationOf(spot, forecast)
-  const warning = stationWarning(spot) || (station.needs_check ? '请核对实际站位与海拔' : '')
+  const review = siteReview(spot)
+  const access = review ? `通行提醒（${review.checked} 查证） · ${review.access_note}` : ''
+  const warning = review ? stationWarning(spot) : station.needs_check ? '请核对实际站位与海拔' : ''
   const time = stamp(ms)
   return {
     name:stationName(spot), time, theme, targetAz, sunAz:sun?.azimuth ?? null, moonAz:moon?.azimuth ?? null, issued:stamp(now),
@@ -122,8 +124,8 @@ export function planCardData(draft, forecast, now = Date.now()) {
           (finite(terrain?.horizon_deg) ? '   ·   地形角 ' + terrain.horizon_deg.toFixed(1) + '°' : ''),
         lunar[moonStatus] ?? '月心遮挡待核对',
       ]},
-      {title:'天气与时段', lines:weatherLines(spot, ms, start, forecast, now, theme)},
-      {title:'出发前核验', lines:[warning, clearance, '请复核预报、开放时间和通行限制。',
+      {title:'天气与时段', lines:weatherLines(spot, ms, start, forecast, now, theme, draft.showDemo)},
+      {title:'出发前核验', lines:[warning, regionWarning(spot), access, clearance, '请复核预报、开放时间和通行限制。',
         '地形遮挡仅供估算。目标通视、建筑和树木遮挡需现场确认。'].filter(Boolean)},
     ],
   }

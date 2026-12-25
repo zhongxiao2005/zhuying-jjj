@@ -69,7 +69,7 @@ export function sunAt(spot, ms, forecast) {
   }
 }
 
-// 从时间轴起点起，选择下一次出现的时间窗口。
+// 从当前选中分钟起向前找，跨天拖动后也不回到此前的拍摄窗口。
 export function windows(spot, start, forecast) {
   const today = sunAt(spot, start, forecast)
   const tomorrow = sunAt(spot, start + day, forecast)

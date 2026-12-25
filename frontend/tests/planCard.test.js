@@ -79,6 +79,28 @@ test('预报到期、来源异常、示例、缺少整点或时效均不导出�
   assert.doesNotMatch(expired, /\d+ 分/)
 })
 
+test('拍摄卡保留原站位通行限制和查证日期，移动站位后不复用旧资料', () => {
+  const reviewed = {...spot,field_notes:{
+    spot_id:spot.id,lng:spot.lng,lat:spot.lat,reviewed_on:'2026-12-23',
+    site_review:{status:'有冲突',checked:'2026-12-22',station_note:'待定位',
+      target_note:'目标待确认',access_note:'通行许可待核实，请勿擅自进入。',terrain:null},
+  }}
+  const card = current => content(planCardData({...draft,spot:current},data(),now))
+  assert.match(card(reviewed),/站位冲突.*2026-12-22 查证.*通行许可待核实，请勿擅自进入。/s)
+  for (const patch of [{lng:115},{is_custom:true},{temporary:true}])
+    assert.doesNotMatch(card({...reviewed,...patch}),/站位冲突|2026-12-22 查证|通行许可待核实/)
+  assert.match(card({...spot,id:20,lng:117.3,lat:40.25,region:'天津'}),/档案归入天津.*简化边界图.*北京/)
+})
+
+test('示例天气默认隐藏，开启后拍摄卡标明示例但不导出模拟分数', () => {
+  const sample = {...data(),source:'sample'}
+  const text = showDemo => content(planCardData({...draft,showDemo},sample,now))
+  assert.match(text(false),/暂无有效预报，仅供天文规划/)
+  assert.doesNotMatch(text(false),/示例天气/)
+  assert.match(text(true),/示例天气，仅供天文规划/)
+  assert.doesNotMatch(text(true),/云量|指数|\d+ 分/)
+})
+
 test('自建名称、任意目标文本、文件、坐标及私人对比项不进入导出，局部缺少地形时不声称可见', t => {
   t.mock.method(globalThis,'fetch',() => assert.fail('生成卡片不得请求网络'))
   const privateSpot = {...spot,is_custom:true,name:'私人站位',photo:{file:'PRIVATE.JPG'}}

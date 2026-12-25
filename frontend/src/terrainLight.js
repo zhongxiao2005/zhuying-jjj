@@ -10,7 +10,7 @@ const atlasVertex = `
     gl_Position = vec4(pos * 2.0 - 1.0, 0., 1.);
   }`
 
-// 用两种尺度的地表法线区分山脉与坡面。沿光线逐步扩大步长，
+// 混合原始细坡面和大尺度坡向，远景下也能区分相邻山脊。沿光线逐步扩大步长，
 // 检查前方山脊的遮挡，近处的山投下较清晰的影子，远处逐渐柔化。
 const lightFragment = `
   uniform sampler2D dem;
@@ -31,8 +31,8 @@ const lightFragment = `
   void main() {
     vec2 px = 1.0 / vec2(textureSize(dem,0));
     float m = 1222.99 / cosh(6.2831853 * (0.5 - (47.0 + uv.y*4.0)/128.0));
-    float h = heightAt(uv,0.5);
-    vec2 slope = mix(gradient(px,0.3,m), gradient(px*3.,1.7,3.*m),0.45);
+    float h = heightAt(uv,0.0);
+    vec2 slope = mix(gradient(px,0.0,m), gradient(px*3.,1.7,3.*m),0.34);
     float valley = clamp((heightAt(uv,2.8)-h)/420.,0.,1.);
     float crest = clamp((h-heightAt(uv,3.6))/650.,0.,1.);
     vec3 normal = normalize(vec3(-slope * relief,1.0));
@@ -49,10 +49,10 @@ const lightFragment = `
       shadow = max(shadow,smoothstep(0., 650. + 120.*dist, delta));
       dist *= 1.34;
     }
-    float dark = clamp(0.41*shadow + 0.29*valley - 0.34*min(facing,0.),0.,0.66);
-    float bright = max(0.,0.74*facing + 0.26*crest) * (1.-shadow);
-    vec3 sky = mix(vec3(0.105,0.165,0.24),vec3(0.10,0.15,0.22), daylight);
-    vec3 warm = mix(vec3(0.83,0.88,0.93),vec3(1.,0.86,0.60), daylight);
+    float dark = clamp(0.32*shadow + 0.24*valley - 0.32*min(facing,0.),0.,0.57);
+    float bright = max(0.,0.77*facing + 0.39*crest) * (1.-0.74*shadow);
+    vec3 sky = mix(vec3(0.105,0.158,0.25),vec3(0.10,0.15,0.22), daylight);
+    vec3 warm = mix(vec3(0.98,0.93,0.81),vec3(1.,0.86,0.60), daylight);
     color = vec4(sky*dark + warm*bright, min(0.8,dark+bright));
   }`
 
@@ -66,12 +66,13 @@ const tileVertex = `
   }`
 const tileFragment = `
   uniform sampler2D lighting;
+  uniform float opacity;
   in vec2 uv;
   out vec4 color;
   void main(){
     // 低级别瓦片可能只有一部分落在高程图内。禁止把边缘像素拉伸到图外。
     if (any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.)))) discard;
-    color = texture(lighting,uv);
+    color = texture(lighting,uv) * opacity;
   }`
 
 function texture(gl, pixels) {
@@ -90,7 +91,7 @@ function texture(gl, pixels) {
 // 每次光向变化仅计算一张 768×1024 的光照贴图，旋转和平移复用缓存。
 export function terrainLight() {
   let map, atlas, tile, rect, direction, day, relief, scale, input, output, fbo
-  let samples, key, sun, amount, enabled, dirty = true
+  let samples, key, sun, amount, enabled, opacity, blend, dirty = true
   function bake(gl, width, height) {
     const old = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING)
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,fbo)
@@ -109,21 +110,24 @@ export function terrainLight() {
   }
   return {
     type:'custom', id:'sun-relief', terrainTileRevision:0, render() {},
-    update(on, az, alt, exaggeration) {
+    update(on, az, alt, exaggeration, weight = 1) {
       // 关闭时只需首次清掉旧光照。之后拨动时间轴不应让地形纹理缓存失效。
       if (!on && !enabled) return
       // 地图辅助光：夜间仍可辨认山脊，放大高程时限制阴影长度。
-      const azimuth = alt < 0 ? 266 : Math.round(az)
-      const altitude = alt < 0 ? 22 : Math.min(65,14+Math.round(alt)*0.8)
+      const azimuth = alt < 0 ? 239 : Math.round(az)
+      const altitude = alt < 0 ? 28 : Math.min(65,14+Math.round(alt)*0.8)
       scale = Math.min(7, exaggeration)
       const next = [on,azimuth,altitude,alt<0,scale].join('/')
-      if (key === next) return
-      key = next
-      const a = azimuth * Math.PI/180, b = altitude * Math.PI/180
-      sun = [Math.sin(a)*Math.cos(b),-Math.cos(a)*Math.cos(b),Math.sin(b)]
-      amount = alt < 0 ? 0 : 1
-      enabled = on
-      dirty = true
+      if (key === next && blend === weight) return
+      blend = weight
+      if (key !== next) {
+        key = next
+        const a = azimuth * Math.PI/180, b = altitude * Math.PI/180
+        sun = [Math.sin(a)*Math.cos(b),-Math.cos(a)*Math.cos(b),Math.sin(b)]
+        amount = alt < 0 ? 0 : 1
+        enabled = on
+        dirty = true
+      }
       this.terrainTileRevision++
       map?.triggerRepaint()
     },
@@ -137,6 +141,7 @@ export function terrainLight() {
       day = atlas.uniform('daylight')
       relief = atlas.uniform('relief')
       rect = tile.uniform('rect')
+      opacity = tile.uniform('opacity')
       loadGrid().then(levels => {
         if (!map) return
         // 用平方根编码给平原和山麓保留更多精度，只用于着色。
@@ -164,7 +169,10 @@ export function terrainLight() {
       }
       if (dirty) bake(gl,width,height)
       gl.bindTexture(gl.TEXTURE_2D,output)
-      tile.draw(() => gl.uniform4f(rect,u/3,v/4,s/3,s/4))
+      tile.draw(() => {
+        gl.uniform4f(rect,u/3,v/4,s/3,s/4)
+        gl.uniform1f(opacity,blend)
+      })
     },
     onRemove(instance,gl) {
       map = null

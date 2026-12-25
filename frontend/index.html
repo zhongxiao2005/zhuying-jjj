@@ -5,7 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0a121c">
     <title>逐影京津冀 · 摄影机位与地形光影</title>
-    <link rel="preload" href="/terrain/eox-2020.bin" as="fetch" crossorigin>
+    <script>
+      if (new URLSearchParams(location.search).get('mode') !== '2d') {
+        const link = document.createElement('link')
+        Object.assign(link, {rel:'preload', href:'/terrain/eox-2025.bin', as:'fetch', crossOrigin:'anonymous'})
+        document.head.append(link)
+      }
+    </script>
     <link rel="icon" href="/aperture.svg" type="image/svg+xml">
     <script type="module" src="/src/main.js"></script>
   </head>

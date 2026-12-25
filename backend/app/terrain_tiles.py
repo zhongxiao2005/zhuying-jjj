@@ -22,7 +22,7 @@ def _inside(lng, lat):
 
 
 def _centers(points):
-    if len(points) != 29 or not all(_inside(x, y) for x, y in points):
+    if len(points) != 31 or not all(_inside(x, y) for x, y in points):
         return ()
     centers = tuple(sorted((x, y) for x, y in points))
     return centers if len(set(centers)) == len(centers) else ()

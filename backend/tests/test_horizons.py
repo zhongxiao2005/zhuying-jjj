@@ -17,7 +17,9 @@ def test_seed_coverage_and_profile_metadata():
     assert data["missing_tiles"] == []
     assert data["radius_m"] == 50_000 and data["step_deg"] == 0.5
     assert data["rings"][0]["zoom"] == 14
-    assert set(data["spots"]) == {str(s["id"]) for s in SPOTS} and len(SPOTS) == 29
+    ids = {s["id"] for s in SPOTS}
+    assert set(range(1, 32)) <= ids and len(ids) == len(SPOTS)
+    assert set(data["spots"]) == {str(sid) for sid in ids}
     for spot in SPOTS:
         profile = h.get_horizon(spot)
         assert profile["nominal_elevation"] == spot["elevation"]

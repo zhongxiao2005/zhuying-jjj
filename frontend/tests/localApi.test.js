@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'node:http'
+import http, { createServer } from 'node:http'
+import { syncBuiltinESMExports } from 'node:module'
+import { Readable } from 'node:stream'
 import { localApi } from '../localApi.js'
 import api from '../../api-version.json' with { type:'json' }
 
@@ -91,6 +93,54 @@ test('两个旧版共存时才探测第三端口，身份不符或全为旧版�
   assert.equal((await call()).status, 503)
   assert.equal(sent.length, 1)
 })
+test('默认第四端口仅在前三个端口均为已知旧版时探测，不越过未知服务', async t => {
+  // 拦截默认端口的健康检查，不访问或绑定工作站上的实际端口。
+  const attempts = []
+  const versions = ['42.0.0', '45.0.0', '47.0.0', healthy.version]
+  const get = t.mock.method(http, 'get', ({hostname, port, path}, reply) => {
+    assert.equal(hostname, '127.0.0.1')
+    assert.equal(path, '/api/health')
+    attempts.push(port)
+    const body = JSON.stringify({...healthy, version:versions[port-8000]})
+    const response = Readable.from([Buffer.from(body)])
+    reply(Object.assign(response, {statusCode:200, headers:{}}))
+    return response
+  })
+  syncBuiltinESMExports()
+  try {
+    const app = localApi()
+    const req = {method:'GET', headers:{host:'127.0.0.1:5173'}, url:'/api/health'}
+    const res = {writeHead(status) { this.status = status }, end(body) { this.body = JSON.parse(body) }}
+    await app(req,res)
+    assert.deepEqual(attempts,[8000,8001,8002,8003])
+    assert.equal(res.status,200)
+    assert.deepEqual(res.body,healthy)
+    attempts.length = 0
+    versions[2] = 'invalid'
+    await app(req,res)
+    assert.deepEqual(attempts,[8000,8001,8002])
+    assert.equal(res.status,503)
+  } finally {
+    get.mock.restore()
+    syncBuiltinESMExports()
+  }
+})
+test('低位端口释放后仍能重连守护中的新版，返回故障状态的服务不能跳过', async t => {
+  const transient = createServer((req, res) => { res.writeHead(503); res.end() })
+  await new Promise(resolve => transient.listen(0, '127.0.0.1', resolve))
+  const first = transient.address().port
+  const active = await listen(t, (req, res) => res.end(JSON.stringify(healthy)))
+  const app = localApi(first, active)
+  const port = await listen(t, (req, res) => app(req, res))
+  const url = 'http://127.0.0.1:' + port + '/api/health'
+  try {
+    assert.equal((await fetch(url)).status, 503)
+  } finally {
+    await new Promise(resolve => transient.close(resolve))
+  }
+  assert.deepEqual(await (await fetch(url)).json(), healthy)
+})
+
 test('对意外跳转与写入中断不重复提交', async t => {
   const {sent, call} = await fixture(t)
   assert.equal((await call('/api/move')).status,502)

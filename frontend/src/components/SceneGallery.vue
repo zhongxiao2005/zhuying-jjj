@@ -77,9 +77,9 @@ onBeforeUnmount(() => dialog.value.close())
     </template>
     <p v-else>浏览其他地点会保留地图选点和拍摄时间。</p>
     <section>
-      <h3><Rotate3d />{{ selected ? '机位附近的 360° 全景' : '站内 360° 全景（' + panoramas.length + '）' }}</h3>
+      <h3><Rotate3d />{{ selected ? '机位附近的 360° 全景' : '本地 360° 全景（' + panoramas.length + '）' }}</h3>
       <p v-if="selected && !panoramasShown.length">
-        机位周边 {{ panoramaRadiusKm }} 公里内暂无同省市的站内全景实拍。
+        机位周边 {{ panoramaRadiusKm }} 公里内暂无同省市的本地全景实拍。
       </p>
       <div v-else class="places">
         <button v-for="{spot:s, km} in panoramasShown" :key="s.id" @click="emit('panorama', s)">
@@ -90,6 +90,7 @@ onBeforeUnmount(() => dialog.value.close())
     </section>
     <section v-if="!selected && onlineSpots.length">
       <h3><Rotate3d />景区在线全景（{{ onlineSpots.length }}）</h3>
+      <p class="external-notice">点击「站内看」直接浏览，关闭后回到这里。标有「新标签页」的作品在原站打开。在线全景需要联网。</p>
       <div class="places">
         <OnlinePanorama v-for="s in onlineSpots" :key="s.id" :spot="s" directory />
       </div>
@@ -116,6 +117,7 @@ dialog::backdrop { background:#030711aa }
 header { position:sticky; top:0; background:inherit; padding:8px 0 }
 header button,h3,.at-spot { display:flex; align-items:center; gap:6px; color:var(--gold) }
 .at-spot { padding:10px 0 }
+.external-notice { margin-bottom:10px; line-height:1.5 }
 article .online-panorama { margin:8px 0 }
 header button { min-height:40px; min-width:38px; justify-content:center }
 h2 { font-size:17px; overflow-wrap:anywhere }

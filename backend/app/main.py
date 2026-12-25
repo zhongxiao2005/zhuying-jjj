@@ -14,6 +14,10 @@ from .db import cursor
 from .routers.spots import router
 from .routers.custom import router as custom_router
 from .routers.sightline import router as sightline_router
+from .routers.clouds import router as clouds_router
+from .routers.cloud_profiles import router as cloud_profiles_router
+from .routers.fy_clouds import router as fy_clouds_router
+from .routers.control import router as control_router
 
 API_MAJOR = json.loads((Path(__file__).resolve().parents[2] / "api-version.json").read_text(encoding="utf-8"))["major"]
 app = FastAPI(title="逐影京津冀", version=f"{API_MAJOR}.0.0", description=(
@@ -29,6 +33,10 @@ app.add_middleware(
 app.include_router(router)
 app.include_router(custom_router)
 app.include_router(sightline_router)
+app.include_router(cloud_profiles_router)
+app.include_router(fy_clouds_router)
+app.include_router(clouds_router)
+app.include_router(control_router)
 
 
 @app.exception_handler(RequestValidationError)

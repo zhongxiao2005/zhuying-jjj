@@ -25,6 +25,13 @@ const terrain = {
   visible:'高于山脊', blocked:'山脊遮挡', unknown:'山脊待核对',
 }
 const position = p => ({lng:p.lng, lat:p.lat})
+// 月亮按月心、太阳按上缘判断遮挡，后者不能直接套用中心角度差。
+function moonClearance(w) {
+  if (!Number.isFinite(w.elevation_deg) || !Number.isFinite(w.horizon_deg)) return ''
+  const delta = w.elevation_deg - w.horizon_deg
+  const value = Math.abs(delta) < 0.0005 ? '约 0°' : (delta > 0 ? '+' : '−') + Math.abs(delta).toFixed(3) + '°'
+  return `月心 ${w.elevation_deg.toFixed(3)}° · 山脊 ${w.horizon_deg.toFixed(3)}° · 高度角差 ${value}`
+}
 
 let controller
 function reset() {
@@ -97,6 +104,7 @@ async function search() {
           @click="emit('seek', Date.parse(w.best_time))">
           <span>{{ w.start.slice(0,10) }} · {{ clock(Date.parse(w.start)) }}<template v-if="w.start !== w.end">–{{ clock(Date.parse(w.end)) }}</template> · {{ terrain[w.terrain_status] }}</span>
           <strong>跳至 {{ clock(Date.parse(w.best_time)) }} · 最小夹角 {{ w.separation_deg.toFixed(2) }}° ›</strong>
+          <small v-if="!solar">{{ moonClearance(w) }}</small>
         </button>
         <button v-if="shown < results.length" class="more-dates" @click="shown += 8">查看更多（剩余 {{ results.length - shown }} 段）</button>
       </template>
@@ -114,5 +122,6 @@ select { flex:1 0 auto }
 .search { width:100%; color:var(--blue); margin-top:6px }
 .future-result { display:block; width:100%; text-align:left; padding:6px 0; color:inherit; border-bottom:1px solid var(--line) }
 .future-result strong { display:block; color:var(--gold); font-weight:500 }
+.future-result small { font-variant-numeric:tabular-nums; line-height:1.45 }
 .warn { color:var(--gold) }
 </style>

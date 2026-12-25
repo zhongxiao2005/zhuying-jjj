@@ -68,8 +68,10 @@ async function check(page, mobile) {
     const image = gallery.locator('article img')
     await image.evaluate(img => img.decode())
     assert.equal(await image.getAttribute('src'), '/photos/7.jpg')
-    assert.match(await gallery.locator('article').innerText(), /未确认同一机位/)
-    assert.equal(await gallery.locator('article a').count(), 2)
+    assert.match(await gallery.locator('article img + p').innerText(), /未确认同一机位/)
+    assert.equal(await gallery.locator('article a:not(.online-panorama)').count(), 2)
+    assert.equal(await gallery.locator('article a.online-panorama').getAttribute('href'),
+      'https://www.skypixel.com/photo360s/c878d5af-c401-4691-8973-fe578794a808')
     const labels = await panoramaLabels()
     assert.equal(labels.length, nearby.length, '国贸只显示同区域 20 公里内最近的三处全景')
     assert.match(labels[0], /正阳门广场/)
@@ -120,6 +122,22 @@ async function check(page, mobile) {
   const scale = await zoom.innerText()
   await button('全景放大').click()
   assert.notEqual(await zoom.innerText(), scale)
+  if (!mobile) {
+    for (const s of catalog) {
+      await station.selectOption(String(s.id))
+      await ready.waitFor()
+      assert.equal(await station.inputValue(),String(s.id))
+      assert.equal(await viewer.locator('footer a[href]').count(),2)
+      const direction = viewer.locator('.tools span')
+      const heading = await direction.innerText()
+      await ready.press('ArrowRight')
+      assert.notEqual(await direction.innerText(),heading,s.name + ' 转动后角度应改变')
+      const beforeZoom = await zoom.innerText()
+      await button('全景放大').click()
+      assert.notEqual(await zoom.innerText(),beforeZoom,s.name)
+      console.log('PASS 本地全景',s.name,'渲染、转向、缩放及来源入口')
+    }
+  }
   await button('实景目录').click()
   await gallery.waitFor()
   await back.click()

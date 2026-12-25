@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { byNightlight, matches, sortedSpots, tripKind, tripKinds, visibleWindowHint } from '../src/catalog.js'
+import { byNightlight, forecastForTheme, matches, sortedSpots, tripKind, tripKinds, visibleWindowHint } from '../src/catalog.js'
 import { hour, minute } from '../src/time.js'
 import { hasPanorama, moveLocalPanorama, panoramaFor, setLocalPanorama } from '../src/preview/panoramas.js'
 import { reactive } from 'vue'
@@ -45,6 +45,26 @@ test('排名按整点与题材读取，保留 0 分，失效或缺失的预报�
   assert.deepEqual(rank(start+hour,'auto'), [92,90,null])
   assert.deepEqual(rank(start+hour,'day'), [90,30,null])
   assert.deepEqual(rank(start+hour*2,'day'), [null,null,null])
+})
+test('日景和星空榜分别沿用相应窗口，缺少同类窗口时不借用另一种评分，自动题材不变', () => {
+  const slot = (start, end, score) => ({
+    start:new Date(start * hour).toISOString(), end:new Date(end * hour).toISOString(), score,
+  })
+  const night = slot(21,24,97), rise = slot(6,7,85), set = slot(17,18,85)
+  const source = {best:night, options:{星空:night,日落:set,日出:rise}}
+  assert.equal(forecastForTheme(source,'日景').theme,'日出')
+  assert.equal(forecastForTheme(source,'日景').best,rise)
+  assert.equal(forecastForTheme(source,'日落').best,set)
+  assert.equal(forecastForTheme(source,'星空').best,night)
+  assert.equal(forecastForTheme(source,''),source)
+  assert.equal(source.best,night)
+  assert.equal(forecastForTheme({options:{日落:set,日出:slot(6,6.5,85)}},'日景').best,set)
+  const dayOnly = {best:rise, options:{日出:rise}}
+  assert.equal(forecastForTheme(dayOnly,'星空').theme,'星空')
+  assert.equal(forecastForTheme(dayOnly,'星空').best,null)
+  assert.equal(forecastForTheme({...dayOnly,trips:{night}},'星空').best,night)
+  assert.equal(forecastForTheme({best:night,options:{星空:night}},'日景').best,null)
+  assert.equal(forecastForTheme(null,'日景'),null)
 })
 test('临时点保存和编辑保留本地全景，删除不留下空记录，不复制内置照片', () => {
   const temp = reactive({id:-1}), saved = reactive({id:1000}), edited = reactive({...saved})

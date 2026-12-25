@@ -5,7 +5,7 @@ from math import ceil
 from astral import Observer, sun
 
 import test_ranking as ranking
-from test_api import client, read
+from test_api import PUBLIC_IDS, client, read
 from test_ranking import requests
 
 from app import astro, horizons
@@ -91,7 +91,7 @@ def test_all_public_visible_windows_match_minute_tracks(client, requests, monkey
     monkeypatch.setattr(ranking, "_payload", steady)
     spots = {f["id"]: f["properties"] for f in read(client, "spots")["features"]}
     report = read(client, "spots/ranking", at=ANCHOR.isoformat())
-    assert len(spots) == len(report["items"]) == 29
+    assert len(spots) == len(report["items"]) == len(PUBLIC_IDS)
     assert {r["id"] for r in report["items"]} == spots.keys()
     counts = {"sunset": 0, "sunrise": 0}
     for item in report["items"]:
@@ -120,5 +120,5 @@ def test_all_public_visible_windows_match_minute_tracks(client, requests, monkey
             assert _visible(profile, *_track_position(track, edge))
             assert not _visible(profile, *_track_position(track, edge + MINUTE))
             assert item["windows"]["sunset"]["visible_window"]["end"] == (edge + MINUTE).isoformat()
-    assert all(0 < n < 29 for n in counts.values())
-    assert len(requests) == 1 and len(requests[0]) == 29
+    assert all(0 < n < len(PUBLIC_IDS) for n in counts.values())
+    assert len(requests) == 1 and len(requests[0]) == len(PUBLIC_IDS)

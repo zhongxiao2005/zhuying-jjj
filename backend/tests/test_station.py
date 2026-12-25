@@ -3,7 +3,7 @@
 from datetime import datetime
 
 import pytest
-from test_api import client, read
+from test_api import PUBLIC_IDS, client, read
 from test_ranking import ANCHOR, requests
 
 from app import horizons, profiles, weather
@@ -39,7 +39,7 @@ def test_station_threshold_and_archive_fallback():
 def test_public_station_consistent_across_geojson_ranking_detail_and_radar(client, requests):
     spots = read(client, "spots")["features"]
     station = {s["id"]: s["properties"]["station"] for s in spots}
-    assert len(station) == 29
+    assert station.keys() == PUBLIC_IDS
     for feature in spots:
         props = feature["properties"]
         dem = horizons.get_horizon(props)["dem_elevation"]

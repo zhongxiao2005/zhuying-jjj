@@ -4,7 +4,7 @@ from math import ceil, floor
 
 import pytest
 from astral import Observer, sun
-from test_api import client, read
+from test_api import PUBLIC_IDS, client, read
 from test_lunar import reference_height
 
 from app import astro, horizons, weather
@@ -66,7 +66,7 @@ def test_ranking_excludes_private_spots_and_reuses_public_cache(client, requests
     monkeypatch.setenv("WEATHER_CUSTOM_SPOTS", "1")
     public = [f["properties"] for f in read(client, "spots")["features"] if f["properties"]["is_custom"] is False]
     ranking = read(client, "spots/ranking", at=ANCHOR.isoformat())
-    assert ranking["total"] == len(public) == 29
+    assert ranking["total"] == len(public) == len(PUBLIC_IDS)
     assert [r["id"] for r in ranking["items"]] == [s["id"] for s in public]
     assert requests == [[(s["lat"], s["lng"]) for s in public]]
     for item in ranking["items"]:
@@ -138,8 +138,8 @@ def test_stale_and_incomplete_cache_excluded_from_ranking(client, requests, monk
         cur.execute("UPDATE weather_cache SET payload = payload #- '{hours,80}' WHERE spot_id = 2")
     monkeypatch.setenv("WEATHER_OFFLINE", "1")
     data = read(client, "spots/ranking", at=ANCHOR.isoformat())
-    assert data["total"] == 29 and len(data["items"]) == 27
-    assert not {1, 2}.intersection(r["id"] for r in data["items"])
+    assert data["total"] == len(PUBLIC_IDS)
+    assert sorted(r["id"] for r in data["items"]) == sorted(PUBLIC_IDS - {1, 2})
     comparison = read(client, "spots/compare", ids="1,2", start=ANCHOR.isoformat())
     assert [item["source"] for item in comparison["items"]] == ["stale", "sample"]
     assert comparison["mixed_sources"] is True
@@ -164,7 +164,7 @@ def test_trip_dates_angles_and_obstruction_for_all_public_spots(client, requests
     assert report["anchor"] == anchor.isoformat()
     assert report["start"] == anchor.replace(minute=0).isoformat()
     spots = {f["id"]: f["properties"] for f in read(client, "spots")["features"]}
-    assert len(report["items"]) == 29
+    assert sorted(item["id"] for item in report["items"]) == sorted(PUBLIC_IDS)
     assert any("星空" not in spot["themes"] for spot in spots.values())
     for item in report["items"]:
         spot = spots[item["id"]]

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { chromium } = require('playwright-core')
+const publicCount = require('../data/spots.json').length
 const url = process.argv[2]
 
 // 从地图截图抽样。两处矩形在固定视角下均远离模型，第一处是曾出现山脊拖影的西侧。
@@ -38,14 +39,14 @@ async function run() {
     let satellite = 'offline', requests = 0, dem = 0, imagery = 0, first = null
     const broken = new Set(), recovered = new Set()
     const errors = []
-    const jpg = readFileSync(join(__dirname,'../frontend/public/terrain/eox-2020.bin'))
+    const jpg = readFileSync(join(__dirname,'../frontend/public/terrain/eox-2025.bin'))
     const end = 4+jpg.readUInt32LE(0)
     const [offset,size] = JSON.parse(jpg.toString('utf8',4,end))['8/210/97']
     page.on('pageerror',e=>errors.push(e.message))
     page.on('crash',()=>errors.push('页面崩溃'))
     page.on('response',r=>{
       if (r.url().includes('terrain/tiles/') && r.status()===206) dem++
-      if (r.url().includes('/terrain/eox-2020.bin') && r.ok()) imagery++
+      if (r.url().includes('/terrain/eox-2025.bin') && r.ok()) imagery++
     })
     await page.route('**/*',route=>{
       const u = route.request().url()
@@ -127,6 +128,17 @@ async function run() {
     await settled()
     await checkMask(page)
     console.log('PASS 本地底图和高程优先，断网重试恢复高清，东灵山返回全貌区外无拖影')
+    await button('空间分析').click()
+    await button('多边形').click()
+    const filter = page.locator('.filter-head')
+    assert.ok(await filter.isDisabled())
+    const head = await filter.boundingBox()
+    await page.mouse.click(head.x + head.width/2,head.y + head.height/2)
+    assert.equal(await filter.getAttribute('aria-expanded'),'false')
+    await page.mouse.click(620,380)
+    await page.locator('.spatial-panel').getByText(/已选 1 点/).waitFor()
+    console.log('PASS 桌面绘图点禁用筛选不穿透，再点画布只新增一个顶点')
+    assert(await button('地图探查').isDisabled())
     const canvas = page.locator('.region-map canvas')
     const ext = await canvas.evaluateHandle(el=>el.getContext('webgl2').getExtension('WEBGL_lose_context'))
     await ext.evaluate(e=>e.loseContext())
@@ -136,13 +148,35 @@ async function run() {
     await ext.dispose()
     await button('定位当前机位').waitFor()
     await settled()
+    await page.locator('.spatial-panel').waitFor({state:'detached'})
+    assert(await button('地图探查').isEnabled())
+    assert.equal(await page.locator('.marker.spatial-hit').count(),0)
     await checkMask(page)
     assert.equal(await page.locator('.time-head strong').innerText(),'09:17')
     assert.equal(await page.locator('.marker.selected span').innerText(),'东灵山')
     await button('定位当前机位').click()
     await settled()
-    assert.deepEqual(errors,[])
     console.log('PASS 模拟 WebGL 中断后重建裁剪与贴图，保留机位、时间与全貌视角')
+    // 直接点击屏幕坐标，避免自动化框架绕开遮挡或替我们挑选一个可用位置。
+    await page.goto(url+'?mode=3d',{waitUntil:'domcontentloaded'})
+    await settled()
+    const pins = page.locator('.region-map .marker')
+    assert.equal(await pins.count(),publicCount)
+    assert.deepEqual(await pins.evaluateAll(items=>items.flatMap(el=>{
+      const r = el.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)
+      return el.contains(hit) ? [] : [el.title+' 被 '+(hit?.closest('.marker')?.title || hit?.className || '视口边缘')+' 遮挡']
+    })),[])
+    for (const name of ['东灵山','箭扣长城','景山公园万春亭','盘山']) {
+      const p = await pins.filter({hasText:name}).boundingBox()
+      await page.mouse.click(p.x+p.width/2,p.y+p.height/2)
+      await page.locator('.detail h2').filter({hasText:name}).waitFor()
+      await button('关闭机位详情').click()
+      await button('京津冀全貌').click()
+      await settled()
+    }
+    assert.deepEqual(errors,[])
+    console.log(`PASS 三维全貌 ${publicCount} 个机位中心均命中，四处密集机位实际点击无误选`)
   } finally { await browser.close() }
 }
 run().catch(e=>{console.error(e);process.exitCode=1})

@@ -121,8 +121,9 @@ if (!(Test-Path "$data\PG_VERSION")) {
 }
 & "$bin\pg_ctl.exe" -D $data status | Out-Null
 if ($LASTEXITCODE -eq 3) {
-    & "$bin\pg_ctl.exe" -D $data -l "$data\pg.log" -o "-p $env:PGPORT -h 127.0.0.1" -w start
-    if ($LASTEXITCODE) { throw 'Start failed. Check .pgdata/pg.log and the configured port.' }
+    # Keep the open log outside the data tree synced by PostgreSQL during recovery.
+    & "$bin\pg_ctl.exe" -D $data -l "$base\.tools\pg.log" -o "-p $env:PGPORT -h 127.0.0.1" -w start
+    if ($LASTEXITCODE) { throw 'Start failed. Check .tools/pg.log and the configured port.' }
 } elseif ($LASTEXITCODE) { throw 'Cannot check project database status.' }
 
 $state = Get-Content -LiteralPath "$data\postmaster.pid" -TotalCount 6

@@ -18,9 +18,14 @@ test('按机位统计已发布素材，外链与站内全景分开，实拍有�
   const media = catalog.map(publishedMedia)
   assert.equal(media.filter(m => m.has_photo).length,26)
   assert.equal(media.filter(m => m.has_panorama).length,3)
-  assert.equal(media.filter(m => m.has_online_panorama).length,5)
+  assert.deepEqual(catalog.filter(s => publishedMedia(s).has_online_panorama).map(s => s.id),
+    [...Array.from({length:26}, (_, i) => i+1),30,31])
+  assert.ok(media.every(m => m.has_online_panorama !== m.has_panorama))
+  for (const s of catalog.filter(s => [30,31].includes(s.id))) {
+    assert.deepEqual(publishedMedia(s),flags(false,false,true))
+  }
   assert.deepEqual(catalog.filter(s => [6,7,27,28].includes(s.id)).map(publishedMedia),
-    [flags(true),flags(true),flags(false,true),flags(false,true)])
+    [flags(true,false,true),flags(true,false,true),flags(false,true),flags(false,true)])
   assert.equal(photoAlbum(nine).length,3)
   assert.deepEqual(publishedMedia(nine),flags(true,false,true))
   for (const item of extraPanoramas) {

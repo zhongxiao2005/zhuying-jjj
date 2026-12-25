@@ -167,7 +167,7 @@ def _access(spot):
     scores = {"轻松": 90, "中等": 60, "硬核": 30}
     if notes.get("site_review"):
         difficulty, basis = "未知", "unknown"
-    elif guide := notes.get("guide"):
+    elif (guide := notes.get("guide")) and guide["access"] is not None:
         difficulty, basis = guide["difficulty"], "guide"
     elif spot.get("difficulty") in scores:
         difficulty = spot["difficulty"]

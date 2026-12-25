@@ -23,12 +23,13 @@ export function mesh(gl, vertex, fragment) {
       gl.bindVertexArray(null)
       count = vertices.length / size
     },
-    draw(setUniforms, start = 0, end = count) {
+    draw(setUniforms, start = 0, end = count, instances = 1) {
       gl.disable(gl.CULL_FACE)
       gl.useProgram(program)
       gl.bindVertexArray(vao)
       setUniforms()
-      gl.drawArrays(gl.TRIANGLES, start, end-start)
+      if (instances > 1) gl.drawArraysInstanced(gl.TRIANGLES, start, end-start, instances)
+      else gl.drawArrays(gl.TRIANGLES, start, end-start)
       gl.bindVertexArray(null)
     },
     dispose() {

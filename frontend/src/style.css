@@ -79,9 +79,38 @@ h1 { font-size:23px; letter-spacing:2px }
 .marker.selected span,.marker:hover span { color:var(--gold); font-weight:600; border:1px solid #D4A574a8 }
 .marker.selected i { width:17px; height:17px; background:var(--gold); box-shadow:0 0 0 7px #D4A5745c,0 0 22px var(--gold) }
 .ui { z-index:2 }
+.ui:has(.compare) { z-index:5 }
 .map-tools { display:flex; bottom:var(--bottom); left:var(--gap); overflow:hidden; border-radius:12px }
 .map-tools button { width:38px; height:37px; display:grid; place-items:center }
 .map-tools button+button { border-left:1px solid var(--line) }
+.map-tools button.spatial-tool { display:flex; align-items:center; justify-content:center; gap:5px; width:100px; color:#96eedc; font-size:13px }
+.map-tools .spatial-tool[aria-pressed=true] { background:#96eedc; color:#102531 }
+.region-map.drawing .marker { pointer-events:none }
+.region-map.has-hits .marker:not(.spatial-hit,.selected,:hover,:focus-visible) { opacity:.36 }
+.region-map .marker.spatial-hit:not(.selected) i { box-shadow:0 0 0 4px #16312c,0 0 0 6px #77ffe4 }
+.spatial-panel { position:absolute; top:var(--top); right:var(--gap); width:376px;
+  max-height:calc(100dvh - var(--top) - var(--bottom)); z-index:2 }
+.analyzing .map-status { pointer-events:none }
+@media (max-width:920px) {
+  .analyzing { --sheet:min(46dvh,435px) }
+  .analyzing .timeline,.analyzing .night-key,.analyzing .retry-images { display:none }
+  .analyzing .map-tools { bottom:calc(var(--sheet) + 35px) }
+  .analyzing .region-map ~ .map-status { top:auto; left:auto; bottom:2px; right:44px; max-width:calc(100vw - 154px) }
+  .analyzing .spatial-panel { top:auto; left:var(--gap); right:var(--gap); width:auto; bottom:26px; height:var(--sheet); max-height:none }
+  .analyzing .filters { max-height:calc(100dvh - var(--top) - 80px) }
+  .analyzing:has(.filter-body) .spatial-panel { visibility:hidden }
+}
+@media (max-width:610px) {
+  .map-tools button.spatial-tool { width:62px }
+  .map-tools .spatial-tool svg { display:none }
+  .map-tools:has(.pano-tool) button.spatial-tool { width:36px }
+  .map-tools:has(.pano-tool) .spatial-tool span { display:none }
+  .map-tools:has(.pano-tool) .spatial-tool svg { display:block }
+  .map-tools:has(.pano-tool) button.orbit { width:33px; font-size:0; gap:0 }
+}
+@media (max-width:365px) {
+  .map-tools:not(:has(.pano-tool)) button:not(.spatial-tool,.orbit) { width:31px }
+}
 .map-status { bottom:4px; right:8px; font-size:11px; text-shadow:0 1px 3px #000; background:#07121cb0;
   border-radius:4px; padding:2px 7px; max-width:70vw; pointer-events:none }
 .timeline { width:min(910px,100% - 44px); left:50%; transform:translateX(-50%); bottom:30px; padding:14px 22px 12px;
@@ -109,12 +138,16 @@ h1 { font-size:23px; letter-spacing:2px }
 
 /* 地图工具始终留在面板下方，图层列表较长时只滚动筛选面板。 */
 .filters { max-height:calc(100dvh - var(--top) - var(--bottom) - 50px) }
+/* 中小屏给工具栏和时间轴之间的地图状态留出独立行。 */
+@media (max-width:1250px) {
+  :root { --bottom:184px }
+}
 @media (max-height:800px) {
   .filter-body select,.filters .row { margin-top:8px }
   .choices button { padding-block:3px }
 }
 @media (max-width:740px) {
-  :root { --gap:10px; --top:64px; --bottom:178px }
+  :root { --gap:10px; --top:64px; --bottom:200px }
   .timeline { width:calc(100% - 20px); padding:9px 12px }
   .time-head { flex-wrap:wrap; gap:7px }
   .shortcuts { width:100%; justify-content:space-between; gap:3px }
@@ -133,15 +166,50 @@ h1 { font-size:23px; letter-spacing:2px }
   .filter-head { font-size:13px; gap:4px; white-space:nowrap }
   .reopen { display:block; max-width:calc(100% - 200px); text-overflow:ellipsis; white-space:nowrap }
   .reopen svg { vertical-align:middle; margin-right:4px }
-  .detail { top:calc(var(--top) + 50px); max-height:calc(100dvh - var(--top) - var(--bottom) - 100px) }
+  main:has(.retry-images) .ui .detail { --tool-clearance:84px }
   .ui:has(.filter-body) :is(.detail,.reopen) { visibility:hidden }
 }
 @media (max-width:340px) {
+  :root { --bottom:208px }
   .brand svg { display:none }
   .filters:not(:has(.filter-body)) { width:162px }
 }
 @media (max-width:360px) {
   .actions svg,.shortcuts svg { display:none }
   .detail { width:calc(100% - 20px) }
+}
+/* 手机横屏的纵向空间很短。时间轴保留单行操作和日出日落，工具条独占左下区。 */
+@media (orientation:landscape) and (max-height:500px) {
+  :root { --gap:8px; --top:60px; --bottom:126px }
+  .timeline { width:calc(100% - 16px); bottom:24px; padding:4px 9px }
+  .timeline .time-head { flex-wrap:nowrap; gap:6px }
+  .time-head .play { width:26px; height:26px }
+  .time-head strong { font-size:18px }
+  .timeline .shortcuts { margin-left:auto; width:auto; gap:10px }
+  .shortcuts button { font-size:12px; white-space:nowrap }
+  .shortcuts svg,.time-track .ticks { display:none }
+  .filters { max-height:calc(100dvh - var(--top) - var(--bottom) - 44px); padding:8px 10px }
+  .filters:not(:has(.filter-body)) { width:170px; padding:8px }
+  .filter-head { font-size:13px; gap:4px; white-space:nowrap }
+  .ui:has(.weather.expanded) .filters { visibility:hidden }
+  .map-tools button { width:34px }
+  .map-tools button.spatial-tool { width:36px }
+  .map-tools .spatial-tool span { display:none }
+  .map-tools .spatial-tool svg { display:block }
+}
+@media (orientation:landscape) and (max-height:500px) and (max-width:545px) {
+  .timeline .time-head .zone { display:none }
+  .timeline .shortcuts { gap:4px }
+}
+/* 矮屏横放时，底部半屏工具箱会吃掉整个可绘制区域，改为靠右停放。 */
+@media (min-width:568px) and (max-width:920px) and (max-height:500px) {
+  .analyzing .spatial-panel {
+    left:auto; top:var(--top); height:auto; width:min(340px,100vw - 270px)
+  }
+  .analyzing .map-tools { bottom:48px }
+  .analyzing .region-map ~ .map-status {
+    left:var(--gap); right:auto; bottom:28px;
+    max-width:min(100vw - 364px,340px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap
+  }
 }
 

@@ -435,12 +435,31 @@ def _fetch_batch(missing, times):
 def ranking_forecasts(spots, start):
     """一次拉取缺报的公开机位。榜单只使用新鲜且覆盖相同时间段的预报。"""
     spots = {s["id"]: s for s in spots if s["is_custom"] is False}
+    return _batch_forecasts(spots, start)
+
+
+def refresh_public(spots):
+    """主动刷新公开机位。只计本次完整到达的实报，不计已有缓存或示例天气。"""
+    public = {s["id"]: s for s in spots
+              if s.get("is_custom") is False and not s.get("temporary")
+              and type(s.get("id")) is int and 0 < s["id"] < 1000}
+    offline = os.getenv("WEATHER_OFFLINE") == "1"
+    now = datetime.now(BJ)
+    start = now.replace(minute=0, second=0, microsecond=0)
+    reports = {} if offline else _batch_forecasts(public, start, refresh_since=now)
+    latest = max((fetched.timestamp() for _, fetched in reports.values()), default=0)
+    return {"ready": len(reports), "expected": len(public), "offline": offline,
+            "latest": int(latest * 1000), "issue": not public or len(reports) < len(public)}
+
+
+def _batch_forecasts(spots, start, *, refresh_since=None):
+    """榜单和手动刷新共用批量请求、并发去重和失败退避。"""
     times = [start + HOUR * i for i in range(61)]
     if not spots or not _availability(start, len(times))[0]:
         return {}
     deadline = monotonic() + _WAIT_SECONDS
     with _reserve(spots) as (owned, pending):
-        results = _ranking_cache(spots, owned, times)
+        results = _ranking_cache(spots, owned, times) if refresh_since is None else {}
         now = datetime.now(BJ)
         missing = [spots[sid] for sid in owned if sid not in results
                    and not ((retry := _retry_after.get(sid)) and retry.waiting(now))]
@@ -455,6 +474,10 @@ def ranking_forecasts(spots, start):
             remaining = deadline - monotonic()
             if remaining <= 0 or not event.wait(remaining):
                 break
+        if refresh_since is not None:
+            # 等待超时、共享请求失败或仅命中旧缓存时，不能向控制窗口报告已更新。
+            pending = [sid for sid, event in pending.items() if event.is_set() and sid not in _retry_after]
         results.update(_ranking_cache(spots, pending, times))
     now = datetime.now(BJ)
-    return {sid: item for sid, item in results.items() if now - HOUR < item[1] <= now}
+    return {sid: item for sid, item in results.items() if now - HOUR < item[1] <= now
+            and (refresh_since is None or item[1] >= refresh_since)}

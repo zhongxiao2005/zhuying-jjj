@@ -1,6 +1,7 @@
 // node scripts/check_field_batch.cjs http://127.0.0.1:5173/
 // 使用真实机位目录和本机图片。拦截预报、第三方地图和写操作，不触发天气刷新。
 const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { chromium } = require(require.resolve('playwright-core', {
   paths: [__dirname, join(__dirname, '../.tools/browser-test')],
@@ -8,25 +9,51 @@ const { chromium } = require(require.resolve('playwright-core', {
 const batch = require('../data/field-notes.json')
 const url = process.argv[2] || 'http://127.0.0.1:5173/'
 const plan = id => url + '?spot=' + id + '&at=2026-12-22T09:13&mode=2d'
-const guideLinks = guide => [guide.source, ...guide.additional_sources.map(s => s.url)]
-// 以首批 B1 表的作品地址独立核对，连同东灵山的指定场景参数一起验收。
-const online = {
-  9:'https://www.720yun.com/vr/078j55saeu2',
-  1:'https://www.720yun.com/t/12vkz7p7rd9?scene_id=81275544',
-  2:'https://www.720yun.com/vr/6e2jzzkOvk3',
-  16:'https://www.720yun.com/vr/888jzOmukw9',
-  18:'https://www.720yun.com/vr/ca9jtOhwef3',
+const guideLinks = guide => [guide.source, ...(guide.additional_sources ?? []).map(s => s.url)]
+// 从组员索引独立读取作品地址，用编号核对接口和渲染，避免目录与接口同时串位仍通过。
+const index = readFileSync(join(__dirname, '../docs/panorama-index.md'), 'utf8')
+const online = Object.fromEntries([...index.matchAll(/^\|(\d+)\|[^|]+\|[^|]+\|\[[^\]]+\]\((https:\/\/[^)]+)\)\|/gm)]
+  .map(([,id,href]) => [id,href]))
+const photoIds = Array.from({length:26}, (_,i) => i+1)
+const mappedSites = [30,31]
+const onlineIds = [...photoIds, ...mappedSites]
+assert.deepEqual(Object.keys(online).map(Number), onlineIds)
+assert.equal(new Set(Object.values(online)).size, onlineIds.length)
+assert.equal(online[19],'https://www.qkk.cn/vr/101/199/?startscene=scene1012')
+// 首批有额外照片和通行说明的五个机位，单独校验各自的新作品。
+const firstBatch = {
+  9:'https://www.skypixel.com/photo360s/0656ebaa-30b5-47af-8ccf-30a682f15408',
+  1:'https://www.skypixel.com/photo360s/11121edd-22e8-4ac0-9152-9b6ebf2d1916',
+  2:'https://www.skypixel.com/photo360s/6a3d6561-f2ce-42ba-86be-3f2909a5f196',
+  16:'https://www.720yun.com/vr/ea4jzzyvsO8',
+  18:'https://www.qkk.cn/vr/101/48/',
 }
+for (const [id,href] of Object.entries(firstBatch)) assert.equal(online[id], href)
+const records = new Map(batch.map(row => [row.spot_id, row]))
+const names = new Map(require('../data/spots.json').map(s => [s.id,s.name]))
+const sceneryGuides = new Set([6,10,13,17,22,25,...mappedSites])
+const inline = href => new URL(href).hostname !== 'www.skypixel.com'
 
-async function checkOnline(scope, expected, location) {
+async function checkOnline(scope, expected, location, directory = false) {
   const links = scope.locator('a.online-panorama')
   const actual = await links.evaluateAll(nodes => nodes.map(a => ({
-    url:a.getAttribute('href'), target:a.target, rel:[...a.relList],
+    url:a.getAttribute('href'), target:a.target, rel:[...a.relList], text:a.innerText,
   })))
   assert.deepEqual(actual.map(s => s.url).sort(), [...expected].sort(), location + ' 在线全景缺失、重复或串到其他机位')
+  if (directory) {
+    const group = scope.locator('section:has(a.online-panorama)')
+    assert.match(await group.innerText(), /站内看.*新标签页/, location + ' 缺少打开方式说明')
+  }
   for (const [i,link] of actual.entries()) {
     assert.ok(await links.nth(i).isVisible(), location + ' 全景入口不可见')
-    assert.match(await links.nth(i).innerText(), /限时试看.*广告或付费/)
+    const id = onlineIds.find(n => online[n] === link.url)
+    const item = records.get(id).online_panorama
+    assert.ok(link.text.includes(inline(link.url) ? '站内看' : '新标签页'))
+    assert.doesNotMatch(link.text, /限时试看|广告或付费/)
+    assert.match(link.text, /未确认同一机位/)
+    for (const value of [item.title, item.author, ...(directory ? [names.get(id)] : [item.relation, item.note, item.checked])]) {
+      assert.ok(value && link.text.includes(value), location + ' 外链缺少 ' + value)
+    }
     assert.equal(link.target, '_blank')
     assert.ok(link.rel.includes('noopener') && link.rel.includes('noreferrer'), link.url + ' 外链保护缺失')
   }
@@ -37,21 +64,33 @@ async function checkGuide(detail, id, name, apiGuide) {
   const toggle = panel.locator('summary')
   const reviewed = panel.locator('.guide-reviewed')
   await toggle.click()
-  if (id === 7) {
-    assert.ok(!apiGuide, '国贸未录入首批摄影攻略')
+  const guide = records.get(id)?.guide
+  assert.equal(!!guide, !!firstBatch[id] || sceneryGuides.has(id), name + ' 攻略收录范围不符')
+  if (!guide) {
+    assert.ok(!apiGuide, name + ' 误用了其他机位的摄影攻略')
     await panel.locator('.guide-pending').waitFor()
     assert.equal(await reviewed.count(), 0)
     await toggle.click()
     return 0
   }
-  const guide = batch.find(row => row.spot_id === id)?.guide
-  assert.ok(guide && apiGuide, name + ' 缺少摄影攻略')
+  assert.ok(apiGuide, name + ' 缺少摄影攻略')
   assert.equal(apiGuide.source, guide.source)
-  assert.deepEqual(apiGuide.additional_sources, guide.additional_sources)
+  assert.deepEqual(apiGuide.additional_sources, guide.additional_sources ?? [])
   await reviewed.waitFor()
   const text = await reviewed.innerText()
-  assert.match(text, /景区参考/, name + ' 缺少攻略适用范围')
-  for (const key of ['access','exposure','lens','checked','composition']) {
+  assert.match(text, /摄影攻略 · 景区参考/, name + ' 缺少攻略适用范围')
+  if (sceneryGuides.has(id)) {
+    assert.equal(guide.access, null)
+    assert.equal(guide.difficulty, '未知')
+    assert.equal(apiGuide.access, null)
+    assert.equal(apiGuide.difficulty, '未知')
+    assert.match(await toggle.innerText(), /取景参考/)
+    assert.match(text, /开放时间和现场通行条件待核实/, name + ' 不能将景观参考当作开放证明')
+  } else {
+    assert.match(await toggle.innerText(), /开放限制/)
+    assert.ok(guide.access && text.includes(guide.access), name + ' 缺少路线与开放限制')
+  }
+  for (const key of ['exposure','lens','checked','composition']) {
     assert.ok(guide[key] && text.includes(guide[key]), name + ' 攻略字段不符 ' + key)
   }
   const links = await reviewed.locator('a').evaluateAll(items => items.map(a => ({
@@ -61,7 +100,7 @@ async function checkGuide(detail, id, name, apiGuide) {
   for (const link of links) {
     assert.equal(link.target, '_blank')
     assert.ok(link.rel.includes('noreferrer'), link.url + ' 缺少 noreferrer')
-    const extra = guide.additional_sources.find(s => s.url === link.url)
+    const extra = guide.additional_sources?.find(s => s.url === link.url)
     if (extra) assert.ok(link.label.includes(extra.label), link.url + ' 来源标注不匹配')
   }
   await toggle.click()
@@ -70,8 +109,8 @@ async function checkGuide(detail, id, name, apiGuide) {
 
 async function checkSiteReview(detail, id, name, local, review) {
   const panel = detail.locator('details.site-review')
-  if (id === 7) {
-    assert.ok(!review, '国贸未参与首批站位核查')
+  if (!firstBatch[id] && !mappedSites.includes(id)) {
+    assert.ok(!review, name + ' 未参与首批站位核查')
     assert.equal(await panel.count(), 0)
     return
   }
@@ -82,13 +121,16 @@ async function checkSiteReview(detail, id, name, local, review) {
   const toggle = panel.locator('summary')
   const summary = await toggle.innerText()
   assert.ok(summary.includes(id === 2 ? '站位有冲突' : '站位待核实'), name + ' 站位结论错误')
-  assert.equal(summary.includes('可能遮挡'), id !== 16, name + ' 未按候选峰证据提示遮挡')
+  assert.equal(summary.includes('可能遮挡'), !!local.terrain, name + ' 未按候选峰证据提示遮挡')
   await toggle.click()
   const text = await panel.innerText()
   for (const key of ['station_note','target_note','access_note']) {
     assert.ok(review[key] && text.includes(review[key]), name + ' 缺少核查说明 ' + key)
   }
-  if (id === 16) {
+  if (mappedSites.includes(id)) {
+    assert.match(summary,/遮挡情况待核实/)
+    assert.ok(!Object.hasOwn(review,'terrain'))
+  } else if (id === 16) {
     assert.ok(!review.terrain, '狼牙山候选峰冲突，不应给出地形数值')
     assert.doesNotMatch(text, /\d+(?:\.\d+)?\s*°|(?:净空|遮挡点)[^。\n]*\d/)
   } else {
@@ -113,6 +155,7 @@ async function checkSiteReview(detail, id, name, local, review) {
 
 async function localOnly(page, errors) {
   const sourceHosts = new Set(batch.flatMap(row => [
+    ...(row.online_panorama ? [row.online_panorama.url] : []),
     ...(row.guide ? guideLinks(row.guide) : []),
     ...(row.site_review?.sources || []).map(s => s.url),
   ]).map(href => new URL(href).hostname))
@@ -123,15 +166,24 @@ async function localOnly(page, errors) {
     if (socket.url().startsWith(url.replace('http:', 'ws:'))) socket.connectToServer()
     else socket.close()
   })
-  page.context().on('page', () => errors.push('没有点击外链却打开了新页面'))
+  let permitted = null
+  page.context().on('page', () => {
+    if (!permitted) errors.push('没有点击外链却打开了新页面')
+  })
   await page.context().route('**/*', route => {
     const request = route.request()
     const { pathname, hostname } = new URL(request.url())
+    if (request.method() === 'POST' && request.url() === url + 'api/clouds/fy4b/start')
+      return route.fulfill({json:{source:'fy4b',status:'offline',frames:[]}})
     if (request.method() !== 'GET') {
       errors.push('出现非只读请求 ' + pathname)
       return route.abort()
     }
     if (!request.url().startsWith(url)) {
+      if (request.url() === permitted && request.isNavigationRequest()) {
+        if (request.headers().referer) errors.push('外链发送了本机规划地址')
+        return route.fulfill({contentType:'text/html', body:'<meta charset="utf-8"><title>隔离全景跳转</title><main>隔离全景</main>'})
+      }
       if (sourceHosts.has(hostname) || /(^|\.)(wikimedia\.org|creativecommons\.org|720yun\.com|uri\.amap\.com)$/.test(hostname)) {
         errors.push('未点击就访问了来源站点 ' + hostname)
       }
@@ -143,12 +195,56 @@ async function localOnly(page, errors) {
     return route.continue()
   })
 
+  // 每个在线入口只收到本机隔离响应。逐一测试站内弹窗和原站跳转，不向第三方发送计划。
+  return async (scope, href) => {
+    permitted = href
+    try {
+      const entry = scope.locator('a.online-panorama[href="' + href + '"]')
+      if (inline(href)) {
+        await entry.click()
+        const viewer = page.locator('dialog.online-viewer')
+        const frame = viewer.locator('iframe')
+        await frame.waitFor()
+        assert.equal(await frame.getAttribute('src'), href)
+        assert.equal(await frame.getAttribute('referrerpolicy'), 'no-referrer')
+        assert.equal(await frame.getAttribute('sandbox'), 'allow-scripts allow-same-origin')
+        assert.equal(await viewer.locator('a').getAttribute('href'), href)
+        const loaded = () => frame.contentFrame().getByText('隔离全景', {exact:true}).waitFor()
+        await loaded()
+        if (href === online[19]) {
+          const original = await frame.elementHandle()
+          await viewer.getByLabel('重新加载全景').click()
+          await loaded()
+          assert.ok(!await original.evaluate(el => el.isConnected))
+          await page.keyboard.press('Escape')
+        } else await viewer.getByLabel('关闭在线全景').click()
+        await viewer.waitFor({state:'detached'})
+        await entry.waitFor()
+        assert.equal(page.frames().length, 1)
+        return
+      }
+      const [popup] = await Promise.all([
+        page.context().waitForEvent('page', {timeout:14000}),
+        entry.click(),
+      ])
+      try {
+        await popup.waitForLoadState('domcontentloaded')
+        assert.equal(popup.url(), href)
+        assert.equal(await popup.title(), '隔离全景跳转')
+        assert.ok(await popup.evaluate(() => !document.referrer && !window.opener))
+      } finally {
+        await popup.close()
+      }
+    } finally {
+      permitted = null
+    }
+  }
 }
 
 async function check(page) {
   const { references } = await import('../frontend/src/preview/photos.js')
   const errors = []
-  await localOnly(page, errors)
+  const checkPopup = await localOnly(page, errors)
   const response = page.waitForResponse(url + 'api/spots')
   await page.goto(plan(9), {waitUntil:'domcontentloaded'})
   const catalog = await response
@@ -161,22 +257,29 @@ async function check(page) {
   const choose = page.getByLabel('选择机位', {exact:true})
   await page.locator('.filter-head').click()
 
-  let guideLinkCount = 0
-  for (const id of [9, 1, 2, 16, 18, 7]) {
+  for (const id of [27,28,29]) {
+    const feature = spots.find(f => f.properties.id === id)
+    assert.ok(feature && !feature.properties.field_notes?.online_panorama, '#' + id + ' 站内全景不应混入外链')
+  }
+  assert.ok(!records.get(7)?.guide, '国贸未录入摄影攻略')
+  let firstGuideLinks = 0, extraGuideLinks = 0
+  for (const id of [9, ...photoIds.filter(n => n !== 9)]) {
     const feature = spots.find(f => f.properties.id === id)
     assert.ok(feature, '机位接口缺少 #' + id)
     const {name, field_notes: notes} = feature.properties
-    const local = batch.find(row => row.spot_id === id)
+    const local = records.get(id)
+    assert.equal(name, names.get(id))
     const added = local?.photos ?? []
-    const expectedOnline = online[id] ? [online[id]] : []
+    const expectedOnline = [online[id]]
     assert.deepEqual(notes?.online_panorama ?? null, local?.online_panorama ?? null, name + ' 在线全景资料与目录不一致')
-    assert.equal(notes?.online_panorama?.url, online[id], name + ' 在线全景未匹配首批作品')
-    const expected = id === 7 ? [] : ['02', '03'].map(n => String(id).padStart(2, '0') + '_P' + n)
+    assert.equal(notes?.online_panorama?.url, online[id], name + ' 在线全景未匹配索引作品')
+    assert.equal(notes.spot_id,id)
+    assert.deepEqual(feature.geometry.coordinates.slice(0,2), [notes.lng, notes.lat])
+    const expected = firstBatch[id] ? ['02', '03'].map(n => String(id).padStart(2, '0') + '_P' + n) : []
     assert.deepEqual(added.map(p => p.id).sort(), expected, name + ' 本地目录编号')
     assert.deepEqual((notes?.photos || []).map(p => p.id).sort(), expected, name + ' API 附件编号')
     assert.ok(!notes?.target && !notes?.panorama, name + ' 不能将未核实目标或外链当作本站位实景')
     if (added.length) {
-      assert.deepEqual(feature.geometry.coordinates.slice(0,2), [notes.lng, notes.lat])
       for (const p of added) {
         assert.ok(['同景区','周边参考'].includes(p.relation), p.id)
         assert.ok(p.src.startsWith('/photos/' + p.id + '.'), p.id)
@@ -189,7 +292,9 @@ async function check(page) {
     assert.equal(await detail.getByRole('button',{name:/使用核实目标|摄影师视角/}).count(), 0)
     await checkSiteReview(detail, id, name, local?.site_review, notes?.site_review)
     await checkOnline(detail, expectedOnline, name + ' 详情')
-    guideLinkCount += await checkGuide(detail, id, name, notes?.guide)
+    const sourceCount = await checkGuide(detail, id, name, notes?.guide)
+    if (firstBatch[id]) firstGuideLinks += sourceCount
+    else extraGuideLinks += sourceCount
     const album = button(added.length ? '查看实景 · 3 张原片' : '查看实景 · 单张原片', detail)
     await album.click()
     await article.getByRole('heading', {name, exact:true}).waitFor()
@@ -206,7 +311,7 @@ async function check(page) {
       const text = await article.innerText()
       assert.ok(text.includes(photo.scope) && text.includes(photo.date), src + ' 照片说明或日期不匹配')
       if (photo.relation) assert.ok(text.includes(photo.relation), src + ' 缺少参考范围')
-      assert.match(text, /仅供参考|未确认同一机位/, src + ' 未提示站位关系')
+      assert.match(await article.locator('img + p').innerText(), /仅供参考|未确认同一机位|拍摄点待核对/, src + ' 未提示站位关系')
       if (id === 9 && photo.relation) {
         assert.equal(await image.evaluate(img => img.naturalWidth), 3840, src + ' 应加载平台预览版')
       }
@@ -238,7 +343,9 @@ async function check(page) {
       await checkOnline(gallery, expectedOnline, name + ' 顶部入口')
       await button('实景目录', gallery).click()
       await gallery.getByRole('heading', {name:'实景地图', exact:true}).waitFor()
-      await checkOnline(gallery, batch.filter(row => row.online_panorama).map(row => row.online_panorama.url), '全部实景目录')
+      await checkOnline(gallery, Object.values(online), '全部实景目录', true)
+      for (const n of onlineIds) await checkPopup(gallery, online[n])
+      assert.equal(page.url(),plan(9))
       // 在同一弹窗切到东灵山相册，地图仍选中小五台山。
       await gallery.getByRole('button',{name:/东灵山/}).click()
       await article.getByRole('heading',{name:'东灵山',exact:true}).waitFor()
@@ -250,9 +357,10 @@ async function check(page) {
     assert.deepEqual(errors, [])
     console.log('PASS', name, seen.size, '张实拍，切换、参考范围、来源、许可及原计划')
   }
-  assert.equal(guideLinkCount, 12)
-  console.log('PASS 首批五处景区参考攻略与 12 条来源，切换到国贸后回到待核实提示')
-  console.log('PASS 五处景区外链在机位与目录间正确切换，国贸无外链，未自动访问全景页')
+  assert.equal(firstGuideLinks, 12)
+  assert.ok(extraGuideLinks >= photoIds.filter(id => sceneryGuides.has(id)).length)
+  console.log('PASS 首批五处景区攻略与 12 条来源，新增攻略来源', extraGuideLinks, '条，国贸保留待核实提示')
+  console.log('PASS 28 个在线入口逐项打开，26 处相册对应，重试、Esc、指定场景及原站跳转均通过，未访问外站')
   console.log('PASS 四处可能遮挡、海陀山站位冲突、狼牙山保留疑点，逐一核对来源与导航前提醒')
 }
 
@@ -268,6 +376,8 @@ async function checkMismatch(page) {
     const response = await route.fetch({maxRedirects:0})
     const json = await response.json()
     xiaowutai(json).properties.field_notes.lng += 0.01
+    // 刻意保留国贸的原编号、坐标和外链，仅改为自建标记，不能复用审核资料。
+    json.features.find(f => f.properties.id === 7).properties.is_custom = true
     return route.fulfill({response,json})
   }, {times:1})
 
@@ -301,11 +411,15 @@ async function checkMismatch(page) {
       await gallery.locator('article img').evaluate(img => img.decode())
       assert.equal(await gallery.locator('article img').getAttribute('src'), original.photos[0].src)
     }
+    await gallery.getByRole('button', {name:'实景目录', exact:true}).click()
+    await gallery.getByRole('heading', {name:'实景地图', exact:true}).waitFor()
+    const visible = onlineIds.filter(id => !mismatch || (id !== 7 && id !== 9))
+    await checkOnline(gallery, visible.map(id => online[id]), '机位错位与自建资料隔离', true)
     await gallery.getByRole('button', {name:'返回地图'}).click()
     assert.equal(page.url(), plan(9))
     assert.deepEqual(errors, [])
   }
-  console.log('PASS 仅模拟资料经度错位，保留小五台山原图，隔离攻略、站位与外链，刷新真实接口后恢复')
+  console.log('PASS 模拟资料经度错位和自建机位，隔离攻略、站位与外链，刷新真实接口后恢复')
 }
 
 async function checkMediaFilter(page) {
@@ -318,9 +432,10 @@ async function checkMediaFilter(page) {
   const ids = () => page.getByLabel('选择机位', {exact:true}).locator('option:enabled')
     .evaluateAll(options => options.map(o => Number(o.value)).sort((a,b) => a-b))
   await media.selectOption('has_online_panorama')
-  assert.deepEqual(await ids(), [1,2,9,16,18])
+  assert.deepEqual(await ids(), onlineIds)
+  const hebei = [8,9,10,11,12,13,14,15,16,21,22,23,24,25,26,...mappedSites]
   await page.locator('.region').getByRole('button',{name:'河北'}).click()
-  assert.deepEqual(await ids(), [9,16])
+  assert.deepEqual(await ids(), hebei)
   assert.equal(page.url(),plan(9))
   // 只在响应副本中撤回外链，机位本身的 revision 保持不变。
   await page.route(url + 'api/health', route => route.fulfill({status:503, json:{detail:'模拟掉线'}}), {times:1})
@@ -333,7 +448,7 @@ async function checkMediaFilter(page) {
   }, {times:1})
   await page.getByRole('button',{name:'重连机位库',exact:true}).click()
   await page.getByRole('button',{name:'添加机位',exact:true}).waitFor()
-  assert.deepEqual(await ids(), [16])
+  assert.deepEqual(await ids(), hebei.filter(id => id !== 9))
   assert.equal(await page.locator('.detail').count(),0,'撤回后不能仍选中已被过滤的机位')
   assert.equal(new URL(page.url()).searchParams.get('spot'),null)
   assert.equal(new URL(page.url()).searchParams.get('at'),'2026-12-22T09:13')
@@ -346,9 +461,34 @@ async function checkMediaFilter(page) {
   assert.equal((await ids()).length, 26)
   await page.locator('.filter-body .reset').click()
   assert.equal(await media.inputValue(), '')
-  assert.equal((await ids()).length, 29)
+  assert.deepEqual(await ids(), [...names.keys()].sort((a,b) => a-b))
   assert.deepEqual(errors, [])
-  console.log('PASS 实景类型与地区交集，站内 3 处、外站 5 处、参考照 26 处，重置恢复 29 个机位')
+  console.log(`PASS 实景类型与地区交集，本地 3 处、在线 28 处、参考照 26 处，重置恢复 ${names.size} 个机位`)
+}
+
+async function checkMappedSites(page) {
+  const errors = []
+  await localOnly(page, errors)
+  for (const [i,id] of mappedSites.entries()) {
+    const name = names.get(id)
+    const response = page.waitForResponse(url + 'api/spots')
+    await page.goto(url + '?mode=' + (i ? '3d' : '2d'), {waitUntil:'domcontentloaded'})
+    const {features} = await (await response).json()
+    const {properties, geometry} = features.find(f=>f.properties.id===id)
+    const local = records.get(id)
+    assert.deepEqual(geometry.coordinates.slice(0,2), [local.lng, local.lat])
+    assert.equal(properties.region,'河北')
+    await page.getByRole('button', {name:'查看' + name, exact:true}).click()
+    const detail = page.locator('.detail')
+    await detail.getByRole('heading',{name, exact:true}).waitFor()
+    await checkSiteReview(detail,id,name,local.site_review,properties.field_notes.site_review)
+    assert.ok(await checkGuide(detail,id,name,properties.field_notes.guide) >= 1)
+    assert.deepEqual(properties.field_notes.online_panorama,local.online_panorama)
+    await checkOnline(detail,[online[id]],name)
+    assert.equal(await detail.getByRole('button',{name:/查看实景|使用核实目标/}).count(),0)
+  }
+  assert.deepEqual(errors, [])
+  console.log('PASS 从地图打开唐山和廊坊，站位待核实、攻略与在线作品可查，未借用本地照片或目标')
 }
 
 async function checkOfflineNavigation(page) {
@@ -380,7 +520,7 @@ async function run() {
   const browser = await chromium.launch({channel:'chrome', headless:true, env,
     args:['--disable-background-networking','--enable-webgl','--enable-unsafe-swiftshader']})
   try {
-    for (const test of [check, checkMismatch, checkOfflineNavigation, checkMediaFilter]) {
+    for (const test of [checkMappedSites, check, checkMismatch, checkOfflineNavigation, checkMediaFilter]) {
       const page = await browser.newPage({viewport:{width:1520,height:940},timezoneId:'UTC',serviceWorkers:'block'})
       try { await test(page) } finally { await page.close() }
     }

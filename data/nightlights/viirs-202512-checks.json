@@ -1,29 +1,29 @@
 {
   "pixels_inside": 1311269,
-  "pixels_valid": 1310285,
-  "valid_fraction": 0.9992495818935703,
-  "pixels_with_at_least_3_nights": 1298344,
+  "pixels_valid": 1278565,
+  "valid_fraction": 0.9750592746415877,
+  "pixels_with_at_least_3_nights": 1218708,
   "night_histogram": [
-    984,
-    4483,
-    7458,
-    10582,
-    20753,
-    48894,
-    87854,
-    113832,
-    113209,
-    93254,
-    107681,
-    137200,
-    133299,
-    114079,
-    100677,
-    92540,
-    76537,
-    36798,
-    10313,
-    842,
+    32704,
+    30671,
+    29186,
+    26129,
+    25454,
+    26937,
+    28857,
+    32646,
+    44141,
+    91767,
+    194006,
+    297870,
+    301583,
+    129350,
+    18700,
+    1268,
+    0,
+    0,
+    0,
+    0,
     0,
     0,
     0,
@@ -38,187 +38,199 @@
     0
   ],
   "radiance_percentiles": {
-    "0": 0.1437830626964569,
-    "5": 0.36516872644424436,
-    "50": 0.715749979019165,
-    "95": 7.988621234893801,
-    "99": 33.488287048339785,
-    "100": 627.2946166992188
+    "0": -0.44547587633132935,
+    "5": 0.26500808596611025,
+    "50": 0.629084587097168,
+    "95": 9.620276641845724,
+    "99": 40.864362182617334,
+    "100": 457.9376525878906
   },
   "spot_checks": {
     "东灵山": {
       "column": 489,
       "row": 634,
-      "nights": 13,
-      "radiance": 0.36119
+      "nights": 10,
+      "radiance": 0.46729
     },
     "海陀山": {
       "column": 556,
       "row": 490,
-      "nights": 12,
-      "radiance": 0.45734
+      "nights": 9,
+      "radiance": 0.69493
     },
     "百花山": {
       "column": 508,
       "row": 667,
       "nights": 11,
-      "radiance": 0.40113
+      "radiance": 0.37563
     },
     "箭扣长城": {
       "column": 736,
       "row": 516,
       "nights": 11,
-      "radiance": 0.70085
+      "radiance": 0.62907
     },
     "白河峡谷": {
       "column": 717,
       "row": 480,
       "nights": 12,
-      "radiance": 0.41686
+      "radiance": 0.29503
     },
     "景山公园万春亭": {
       "column": 704,
       "row": 647,
-      "nights": 11,
-      "radiance": 28.85581
+      "nights": 12,
+      "radiance": 38.95
     },
     "国贸 CBD 观景位": {
       "column": 720,
       "row": 651,
       "nights": 12,
-      "radiance": 70.91856
+      "radiance": 75.98247
     },
     "雾灵山": {
       "column": 964,
       "row": 487,
-      "nights": 12,
-      "radiance": 0.37421
+      "nights": 9,
+      "radiance": 0.4066
     },
     "小五台山": {
       "column": 328,
       "row": 634,
-      "nights": 11,
-      "radiance": 0.46491
+      "nights": 4,
+      "radiance": 0.65202
     },
     "金山岭长城": {
       "column": 907,
       "row": 466,
-      "nights": 13,
-      "radiance": 0.84639
+      "nights": 12,
+      "radiance": 0.58516
     },
     "塞罕坝国家森林公园": {
       "column": 914,
       "row": 53,
-      "nights": 10,
-      "radiance": 0.53956
+      "nights": 9,
+      "radiance": 0.55052
     },
     "丰宁坝上": {
       "column": 753,
       "row": 245,
-      "nights": 14,
-      "radiance": 0.36066
+      "nights": 11,
+      "radiance": 0.28788
     },
     "北戴河鸽子窝": {
       "column": 1456,
       "row": 670,
-      "nights": 7,
-      "radiance": 5.29437
+      "nights": 4,
+      "radiance": 2.67588
     },
     "阿那亚礼堂": {
       "column": 1396,
       "row": 701,
-      "nights": 2,
-      "radiance": 4.06875
+      "nights": 1,
+      "radiance": 9.46877
     },
     "白洋淀": {
       "column": 609,
       "row": 893,
-      "nights": 10,
-      "radiance": 1.03795
+      "nights": 13,
+      "radiance": 0.96633
     },
     "狼牙山": {
       "column": 417,
       "row": 845,
-      "nights": 10,
-      "radiance": 0.62436
+      "nights": 12,
+      "radiance": 0.58304
     },
     "天津之眼": {
       "column": 893,
       "row": 832,
-      "nights": 11,
-      "radiance": 56.64725
+      "nights": 14,
+      "radiance": 73.61404
     },
     "盘山": {
       "column": 916,
       "row": 605,
       "nights": 13,
-      "radiance": 0.85003
+      "radiance": 0.80019
     },
     "于家堡滨海天际线": {
       "column": 1017,
       "row": 869,
-      "nights": 5,
-      "radiance": 18.41876
+      "nights": 3,
+      "radiance": 34.15018
     },
     "黄崖关长城": {
       "column": 921,
       "row": 569,
-      "nights": 12,
-      "radiance": 0.50225
+      "nights": 13,
+      "radiance": 0.38632
     },
     "苍岩山": {
       "column": 162,
       "row": 1150,
-      "nights": 7,
-      "radiance": 0.60404
+      "nights": 11,
+      "radiance": 0.67797
     },
     "赵州桥": {
       "column": 312,
       "row": 1176,
-      "nights": 5,
-      "radiance": 1.57084
+      "nights": 11,
+      "radiance": 1.84175
     },
     "邢台清风楼": {
       "column": 249,
       "row": 1333,
-      "nights": 5,
-      "radiance": 27.11217
+      "nights": 10,
+      "radiance": 39.45953
     },
     "涉县娲皇宫补天谷": {
       "column": 37,
       "row": 1435,
-      "nights": 10,
-      "radiance": 0.71691
+      "nights": 13,
+      "radiance": 0.53248
     },
     "衡水湖": {
       "column": 513,
       "row": 1207,
-      "nights": 8,
-      "radiance": 0.67062
+      "nights": 11,
+      "radiance": 0.39216
     },
     "沧州铁狮子": {
       "column": 853,
       "row": 1060,
-      "nights": 7,
-      "radiance": 3.0585
+      "nights": 11,
+      "radiance": 3.63161
     },
     "颐和园谐趣园": {
       "column": 675,
       "row": 629,
       "nights": 11,
-      "radiance": 27.59987
+      "radiance": 39.58171
     },
     "正阳门广场": {
       "column": 704,
       "row": 653,
       "nights": 12,
-      "radiance": 98.30589
+      "radiance": 148.66367
     },
     "慕田峪长城敌楼": {
       "column": 746,
       "row": 525,
       "nights": 11,
-      "radiance": 0.73007
+      "radiance": 0.4843
+    },
+    "唐山南湖·丹凤朝阳广场": {
+      "column": 1125,
+      "row": 725,
+      "nights": 10,
+      "radiance": 20.443
+    },
+    "廊坊隆福寺广场": {
+      "column": 761,
+      "row": 741,
+      "nights": 10,
+      "radiance": 9.87077
     }
   }
 }

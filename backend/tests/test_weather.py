@@ -632,3 +632,88 @@ def test_incomplete_range_keeps_previous_stale_batch_intact(cache):
     assert source == "cache" and all(row["cloud_cover"] == 25 for row in rows)
     assert meta["fetched_at"] == START.isoformat() and saved[1]["updated_at"] == START - weather.HOUR
     assert request.call_count == 2
+
+
+def test_manual_refresh_only_sends_unique_public_stations(cache, monkeypatch):
+    saved, request = cache
+    monkeypatch.setenv("WEATHER_CUSTOM_SPOTS", "1")
+    private = {**SPOT, "lng": 114.123456, "lat": 38.123456}
+    excluded = [{**private, "is_custom": marker} for marker in (True, 0, None)]
+    excluded += [{**private, "id": sid} for sid in (0, -1, 1000, True)]
+    excluded += [{**private, "temporary": True}, {"id": 3, "lng": 115, "lat": 37}]
+    assert weather.refresh_public(excluded)["expected"] == 0
+    request.assert_not_called()
+    result = weather.refresh_public([SPOT, SPOT, *excluded])
+    assert result == {"ready": 1, "expected": 1, "offline": False,
+                      "latest": int(START.timestamp() * 1000), "issue": False}
+    request.assert_called_once_with(str(SPOT["lat"]), str(SPOT["lng"]))
+    assert list(saved) == [SPOT["id"]]
+
+
+def test_manual_refresh_bypasses_warm_cache_and_keeps_invalid_grids(cache, monkeypatch):
+    saved, request = cache
+    good = {**response(), "longitude": OTHER["lng"], "latitude": OTHER["lat"]}
+    request.return_value = [response(), good]
+    assert len(weather.ranking_forecasts([SPOT, OTHER], START)) == 2
+    previous = saved[2]
+    updated = response()
+    updated["hourly"]["cloud_cover"] = [27] * 61
+    request.return_value = [updated, {**good, "latitude": 45}]
+
+    class MidHour(Clock):
+        @classmethod
+        def now(cls, tz):
+            return super().now(tz) + timedelta(minutes=32, seconds=5, milliseconds=123)
+
+    monkeypatch.setattr(weather, "datetime", MidHour)
+    result = weather.refresh_public([SPOT, OTHER])
+    assert result == {"ready": 1, "expected": 2, "offline": False, "issue": True,
+                      "latest": int(MidHour.now(weather.BJ).timestamp() * 1000)}
+    assert saved[1]["payload"]["hours"][0]["cloud_cover"] == 27
+    assert saved[2] is previous
+    assert weather.refresh_public([OTHER])["ready"] == 0
+    assert request.call_count == 2
+
+
+def test_manual_refresh_offline_and_failure_do_not_count_old_cache(cache, monkeypatch):
+    saved, request = cache
+    weather.forecast_details(SPOT, START)
+    previous = saved[1]
+    monkeypatch.setenv("WEATHER_OFFLINE", "1")
+    result = {"ready": 0, "expected": 1, "offline": True, "latest": 0, "issue": True}
+    assert weather.refresh_public([SPOT]) == result
+    request.assert_called_once()
+    monkeypatch.delenv("WEATHER_OFFLINE")
+    request.side_effect = httpx.ReadTimeout("模拟超时")
+    for _ in range(2):
+        assert weather.refresh_public([SPOT]) == {**result, "offline": False}
+    assert saved[1] is previous and request.call_count == 2
+    assert weather.forecast_details(SPOT, START)[1] == "cache"
+
+
+def test_manual_refresh_shares_inflight_and_does_not_count_timeout(cache, monkeypatch):
+    saved, request = cache
+    weather.forecast_details(SPOT, START)
+    pending = Event()
+    original = weather._reserve
+
+    @contextmanager
+    def reserve(keys):
+        with original(keys) as pair:
+            if pair[1]:
+                pending.set()
+            yield pair
+
+    monkeypatch.setattr(weather, "_reserve", reserve)
+    with original([1]):
+        with monkeypatch.context() as local_patch:
+            local_patch.setattr(weather, "_WAIT_SECONDS", 0)
+            assert weather.refresh_public([SPOT])["ready"] == 0
+    pending.clear()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with original([1]):
+            follower = pool.submit(weather.refresh_public, [SPOT])
+            assert pending.wait(2)
+            weather._fetch_batch([SPOT], [START + i * weather.HOUR for i in range(61)])
+        assert follower.result(timeout=2)["ready"] == 1
+    assert list(saved) == [1] and request.call_count == 2

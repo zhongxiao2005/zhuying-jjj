@@ -2,6 +2,7 @@
 
 import pytest
 
+from app import field_notes as notes
 from app.routers.spots import _access
 from test_api import client, read
 from test_field_notes import GUIDE, REVIEW, SPOT, catalog, entry
@@ -10,8 +11,8 @@ from test_field_notes import GUIDE, REVIEW, SPOT, catalog, entry
 UNKNOWN = {"difficulty": "未知", "basis": "unknown", "score": None}
 
 
-def test_first_batch_has_no_access_score(client):
-    for ids in ("9,1,2", "16,18"):
+def test_unconfirmed_sites_have_no_access_score(client):
+    for ids in ("9,1,2", "16,18", "30,31"):
         items = read(client, "spots/compare", ids=ids)["items"]
         assert [item["id"] for item in items] == list(map(int, ids.split(",")))
         for item in items:
@@ -29,6 +30,14 @@ def test_matched_guide_overrides_archive_only_at_its_own_coordinates(catalog, le
     assert _access(dict(spot, is_custom=True, difficulty="轻松")) == {
         "difficulty": "轻松", "basis": "custom", "score": 90,
     }
+
+
+def test_scenery_only_guide_does_not_override_archived_access(catalog):
+    catalog(entry(guide=dict(GUIDE, access=None)))
+    assert _access(dict(SPOT, difficulty="中等")) == {"difficulty": "中等", "basis": "archive", "score": 60}
+    with pytest.raises(ValueError) as error:
+        notes.index_notes([entry(guide=dict(GUIDE, access=None, difficulty="轻松"))])
+    assert "没有通行资料" in str(error.value.__cause__)
 
 
 @pytest.mark.parametrize("status", ["待核实", "有冲突"])

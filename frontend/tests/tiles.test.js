@@ -16,8 +16,8 @@ async function localReader(t,decode) {
   // 每项测试使用独立缓存。读取项目实际影像包，仅模拟浏览器解码和画布。
   const { imageryTile } = await import('../src/clippedTiles.js?' + t.name)
   t.mock.method(globalThis,'fetch',async url => {
-    assert.equal(url,'/terrain/eox-2020.bin')
-    return new Response(await readFile(new URL('../public/terrain/eox-2020.bin',import.meta.url)))
+    assert.equal(url,'/terrain/eox-2025.bin')
+    return new Response(await readFile(new URL('../public/terrain/eox-2025.bin',import.meta.url)))
   })
   stubGlobal(t,'createImageBitmap',decode)
   stubGlobal(t,'OffscreenCanvas',class {
@@ -186,12 +186,136 @@ test('最后一个图层也取消时中断下载，过期请求不进入父图�
   assert.deepEqual(ranges,['/terrain/tiles/10.bin'])
 })
 
-test('断网且父层返回整包时停止读取，按 z14 瓦片位置取 z7 对应网格', async t => {
+function stubPixels(t,decode = async image => image,onLine=false) {
+  stubGlobal(t,'navigator',{onLine})
+  stubGlobal(t,'ImageData',class {
+    constructor(width,height) { this.width=width; this.height=height; this.data=new Uint8ClampedArray(width*height*4) }
+  })
+  stubGlobal(t,'createImageBitmap',decode)
+}
+
+function elevation(image,i,j) {
+  const k = (j*image.width+i)*4
+  return (image.data[k]-128)*256 + image.data[k+1] + image.data[k+2]/256
+}
+
+test('离线地形分块字节数正确但解码失败时，当前回退概览，下次读取恢复的分块', async t => {
+  const { terrainTile } = await import('../src/terrainGrid.js?repair')
+  const values = new Uint16Array(grid.width*grid.height).fill(500)
+  let ranges = 0
+  t.mock.method(globalThis,'fetch',async url => {
+    if (url.endsWith('/index.json')) return Response.json({tiles:{'10/843/388':[7,3]}})
+    if (url.endsWith('/jjj-z7.bin')) return new Response(values)
+    return new Response(++ranges === 1 ? 'BAD' : 'PNG', {status:206,headers:{'Content-Range':'bytes 7-9/100'}})
+  })
+  stubPixels(t,async blob => {
+    if (!(blob instanceof Blob)) return blob
+    if (await blob.text() !== 'PNG') throw Error('损坏的分块')
+    return {width:256,height:256,detail:true}
+  })
+  const read = async () => (await terrainTile({url:'jjj-dem://10/843/388'},new AbortController())).data
+  assert.equal(elevation(await read(),0,0),500)
+  assert.equal((await read()).detail,true)
+  assert.equal((await read()).detail,true)
+  assert.equal(ranges,2)
+})
+
+test('概览共用一份高程，跨块滤波衔接山脊，原生 z7 高度不受影响', async t => {
+  const { terrainTile } = await import('../src/terrainGrid.js?overview')
+  const values = new Uint16Array(grid.width*grid.height).fill(500)
+  values[(256+40)*grid.width+511] = 900
+  const requests = t.mock.method(globalThis,'fetch',async () => new Response(values))
+  stubPixels(t)
+  const [coarse,left,right,native] = await Promise.all(['5/26/12','6/52/24','6/53/24','7/105/48'].map(
+    async key => (await terrainTile({url:'jjj-dem://'+key},new AbortController())).data,
+  ))
+  assert.deepEqual(requests.mock.calls.map(c => c.arguments[0]),['/terrain/jjj-z7.bin'])
+  assert.deepEqual([coarse,left,right,native].map(im => im.width),[512,512,512,256])
+  assert.equal(elevation(left,510,40),550)
+  assert.equal(elevation(left,511,40),600)
+  assert.equal(elevation(right,0,40),550)
+  assert.equal(elevation(right,1,40),500)
+  assert.equal(elevation(native,255,40),900)
+})
+
+function stubSlope(t,onLine=false) {
+  const rgba = new Uint8ClampedArray(256*256*4)
+  for (let i=0; i<256*256; i++) {
+    const h = 224+i%256
+    rgba.set([128+(h>>8),h&255,0,255],i*4)
+  }
+  const close = t.mock.fn()
+  stubPixels(t,async blob => blob instanceof Blob ? {width:256,height:256,close} : blob,onLine)
+  stubGlobal(t,'OffscreenCanvas',class {
+    getContext() {return this}
+    drawImage() {}
+    getImageData() {return {data:rgba}}
+  })
+  return close
+}
+
+test('本地概览损坏时，在线 DEM 仍与同级邻块等宽并保持格心对齐', async t => {
+  const { terrainTile } = await import('../src/terrainGrid.js?remote')
+  const close = stubSlope(t,true)
+  const requests = t.mock.method(globalThis,'fetch',async url => url.endsWith('.bin')
+    ? new Response('invalid')
+    : new Response('PNG'))
+  const {data} = await terrainTile({url:'jjj-dem://6/52/24'},new AbortController())
+  assert.equal(requests.mock.callCount(),2)
+  assert.equal(close.mock.callCount(),1)
+  assert.equal(data.width,512)
+  assert.equal(elevation(data,63,127),255.25)
+  assert.equal(elevation(data,64,127),255.75)
+})
+
+test('在线地形连续返回 200 坏图也会暂缓请求，八秒后解码正常自动恢复', async t => {
+  const { terrainTile } = await import('../src/terrainGrid.js?bad-images')
+  const values = new Uint16Array(grid.width*grid.height).fill(750)
+  let remote = 0, now = 1000
+  t.mock.method(Date,'now',() => now)
+  t.mock.method(globalThis,'fetch',async url => {
+    if (url.endsWith('/index.json')) return Response.json({tiles:{}})
+    if (url.endsWith('/jjj-z7.bin')) return new Response(values)
+    return new Response(++remote <= 4 ? 'HTML' : 'PNG')
+  })
+  stubPixels(t,async blob => {
+    if (!(blob instanceof Blob)) return blob
+    if (await blob.text() !== 'PNG') throw Error('坏图')
+    return {width:256,height:256,detail:true}
+  },true)
+  const read = async () => (await terrainTile({url:'jjj-dem://10/843/388'},new AbortController())).data
+  for (let i=0; i<4; i++) assert.equal(elevation(await read(),0,0),750)
+  now += 7999
+  const fallback = await read()
+  assert.equal(remote,4)
+  assert.equal(elevation(fallback,0,0),750)
+  now++
+  assert.equal((await read()).detail,true)
+  assert.equal(remote,5)
+})
+
+test('断网时父块只解码一次，跨 255 到 256 米的坡面在相邻子块间连续', async t => {
+  const { terrainTile } = await import('../src/terrainGrid.js?parent')
+  const close = stubSlope(t)
+  t.mock.method(globalThis,'fetch',async url => url.endsWith('/index.json')
+    ? Response.json({tiles:{'10/843/388':[7,3]}})
+    : new Response('PNG',{status:206,headers:{'Content-Range':'bytes 7-9/100'}}))
+  const [left,right] = await Promise.all([13489,13490].map(
+    async x => (await terrainTile({url:'jjj-dem://14/'+x+'/6208'},new AbortController())).data,
+  ))
+  assert.equal(close.mock.callCount(),1)
+  assert.notEqual(left,right)
+  assert.equal(elevation(left,255,127),255.46875)
+  assert.equal(elevation(right,0,127),255.53125)
+})
+
+test('断网且父层返回整包时停止读取，按 z14 格心位置在 z7 高程上双线性插值', async t => {
   const { terrainTile } = await import('../src/terrainGrid.js?offline')
   const values = new Uint16Array(grid.width*grid.height)
   const x = 13489*2-grid.x*256, y = 6208*2-grid.y*256
-  values[y*grid.width+x] = 903
-  values[(y+1)*grid.width+x+1] = 1111
+  for (let dy=-1; dy<=2; dy++) {
+    for (let dx=-1; dx<=2; dx++) values[(y+dy)*grid.width+x+dx] = 903+80*dx+128*dy
+  }
   const requests = []
   let cancelled = false
   t.mock.method(globalThis,'fetch',async url => {
@@ -200,18 +324,17 @@ test('断网且父层返回整包时停止读取，按 z14 瓦片位置取 z7 �
     if (url.endsWith('/10.bin')) return new Response(new ReadableStream({ cancel() { cancelled = true } }))
     return new Response(values)
   })
-  stubGlobal(t,'navigator',{onLine:false})
-  stubGlobal(t,'ImageData',class {
-    constructor(width,height) { this.width=width; this.height=height; this.data=new Uint8Array(width*height*4) }
-  })
-  stubGlobal(t,'createImageBitmap',async image => image)
+  stubPixels(t)
   const { data } = await terrainTile({url:'jjj-dem://14/13489/6208'},new AbortController())
   assert.deepEqual(requests,['/terrain/tiles/index.json','/terrain/tiles/10.bin','/terrain/jjj-z7.bin'])
   assert.equal(cancelled,true)
-  const h = (i,j) => (data.data[(j*256+i)*4]-128)*256+data.data[(j*256+i)*4+1]
-  assert.equal(h(0,0),903)
-  assert.equal(h(127,127),903)
-  assert.equal(h(128,128),1111)
+  const h = (i,j) => elevation(data,i,j)
+  assert.equal(h(0,0),799.8125)
+  assert.equal(h(127,127),1006.1875)
+  assert.equal(h(128,128),1007.8125)
+  assert.equal(h(255,255),1214.1875)
+  assert.equal(h(128,127)-h(127,127),0.625)
+  assert.equal(h(127,128)-h(127,127),1)
 })
 
 test('双影像源都返回 HTTP 200 坏图时保留底图，重试仅在解码成功后报告恢复', async t => {
@@ -235,4 +358,5 @@ test('双影像源都返回 HTTP 200 坏图时保留底图，重试仅在解码�
   assert.equal((await imageryTile(request,new AbortController())).data.width,256)
   assert.deepEqual(events,[false,true])
   assert.equal(calls.length,3)
+  assert.ok(calls[1].includes('/s2cloudless-2025_3857/'))
 })

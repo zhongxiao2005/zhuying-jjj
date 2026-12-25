@@ -41,14 +41,22 @@ async function check(port = 5173, timeout = 5000) {
   return 10
 }
 
-async function wait(port = 5173, timeout = 30000) {
+async function wait(port = 5173, timeout = 40000) {
   const deadline = Date.now() + timeout
   const remaining = limit => Math.max(1, Math.min(limit, deadline - Date.now()))
   let failures = 0
   while (Date.now() < deadline) {
-    if (await check(port, remaining(5000)) === 10) {
-      // 代理在旧版共存时先后检查最多三个端口，每个最多 3 秒。
-      const api = await read(port, '/api/health', remaining(9500))
+    let api
+    try {
+      if (await check(port, remaining(5000)) === 10) {
+        // 代理在旧版共存时先后检查最多四个端口，每个最多 3 秒。
+        api = await read(port, '/api/health', remaining(12500))
+      }
+    } catch (error) {
+      // 短时间内重启服务，首个连接可能在监听就绪时被重置。只重试只读探测。
+      if (!['ECONNRESET', 'EPIPE', 'ECONNREFUSED'].includes(error.code)) throw error
+    }
+    if (api) {
       let info
       try {
         info = JSON.parse(api.body)

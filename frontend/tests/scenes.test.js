@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { statSync } from 'node:fs'
 import { computed } from 'vue'
 import { spots } from '../src/demo.js'
+import catalog from '../../data/spots.json' with {type:'json'}
 import { extraPanoramas, hasPanorama, panoramaFor, nearbyPanoramas } from '../src/preview/panoramas.js'
 import { hasPhoto, localPhotos, references } from '../src/preview/photos.js'
 import { reviewedTarget } from '../src/preview/fieldNotes.js'
@@ -61,12 +62,18 @@ test('附近全景只显示由近至远的前三张，完整目录的顺序保�
   assert.deepEqual(list.map(s=>s.id),[4,3,5,1,2])
 })
 
-test('目录覆盖全部内置机位，单张照片有来源，全景有独立文件与坐标', () => {
+test('离线选点与机位库中的编号、坐标、筛选信息一致', () => {
+  const fields = ({id,name,region,lng,lat,elevation,themes,bortle,bortle_level}) =>
+    ({id,name,region,lng,lat,elevation,themes,bortle:bortle ?? bortle_level})
+  assert.deepEqual(spots.map(fields),catalog.map(fields))
+})
+
+test('已发布的照片有来源，全景有独立文件与坐标，步行区参考点不借用其他素材', () => {
   const ids = new Set(), panoramas = new Set()
   for (const spot of [...spots, ...extraPanoramas]) {
     assert.ok(!ids.has(String(spot.id)))
     ids.add(String(spot.id))
-    assert.ok(hasPhoto(spot) || hasPanorama(spot), spot.name)
+    assert.equal(hasPhoto(spot) || hasPanorama(spot), ![30,31].includes(spot.id), spot.name)
     if (hasPhoto(spot)) {
       const ref = references.get(spot.id)
       assert.ok(ref.author && ref.scope && ref.url && ref.licenseUrl, spot.name)

@@ -1,4 +1,7 @@
 import { get, request } from 'node:http'
+import { resolve } from 'node:path'
+import { watchGuard } from './guardWatch.js'
+import controller from '../scripts/frontend-control.cjs'
 import api from '../api-version.json' with { type:'json' }
 
 // 与 scripts/backend.py 一致。只读回环地址，拒绝重定向和过大的响应（含分块传输）。
@@ -40,15 +43,18 @@ async function probe(port) {
       if (major === 1 || (major >= 8 && major < api.major)) return 'legacy'
       if (major >= api.major) return { port, body }
     }
-  } catch { /* 数据库或接口未就绪，下一次访问重新判断。 */ }
+  } catch (error) {
+    // 守护仍在较高端口时，之前运行旧版的端口可能已经释放。
+    if (error?.code === 'ECONNREFUSED') return 'free'
+  }
   return null
 }
 
 async function resolveBackend(ports) {
   for (const port of ports) {
     const result = await probe(port)
-    // 只有确认是本项目旧版才检查下一端口。未知身份或服务故障时停止。
-    if (result !== 'legacy') return result
+    // 仅跳过空闲端口和已核验的旧版。超时、身份不明或服务故障时停止。
+    if (result !== 'legacy' && result !== 'free') return result
   }
   return null
 }
@@ -62,7 +68,7 @@ function fail(res, status, detail) {
 
 // 仅同时到达的只读请求共用尚未结束的探测。写请求各自验证，成功和失败均不跨批缓存。
 export function localApi(...ports) {
-  if (!ports.length) ports = [8000, 8001, 8002]
+  if (!ports.length) ports = [8000, 8001, 8002, 8003]
   let checking
   return async (req, res, next) => {
     if (!req.url?.startsWith('/api/')) return next()
@@ -110,6 +116,13 @@ export function localApi(...ports) {
 }
 
 export function localApiPlugin() {
-  function attach(server) { server.middlewares.use(localApi()) }
+  function attach(server) {
+    server.middlewares.use(localApi())
+    if (server.httpServer) {
+      controller.register(server)
+      const stop = watchGuard(resolve(server.config.root, '..'), api.major)
+      server.httpServer.once('close', stop)
+    }
+  }
   return { name:'zhuying-local-api', configureServer:attach, configurePreviewServer:attach }
 }

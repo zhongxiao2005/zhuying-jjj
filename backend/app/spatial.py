@@ -2,7 +2,7 @@
 from fastapi import HTTPException
 
 from .db import cursor
-from . import field_notes, horizons, nightlights
+from . import field_notes, gis_reference, horizons, nightlights
 
 FIELDS = """
     s.id, s.xmin::text AS revision, s.name, s.region, s.elevation, s.bortle_level, s.themes, s.is_custom,
@@ -25,6 +25,7 @@ def feature(spot):
     if peak := spot.get("target_peak"):
         # 只有两端坐标、目标身份和两条来源均通过核验时才允许按真实方位分析。
         properties["target_peak"] = {**peak, "approximate": not (notes and notes.get("target"))}
+    gis_reference.add_references(properties)
     return {"type": "Feature", "id": spot["id"], "properties": properties,
             "geometry": {"type": "Point", "coordinates": point}}
 
@@ -125,6 +126,11 @@ def zones():
                    ST_AsGeoJSON(geom, 7)::json AS geometry
             FROM dark_sky_zones ORDER BY id
         """)
-        return collection([{"type": "Feature", "id": row["id"],
-                            "geometry": row.pop("geometry"), "properties": row}
-                           for row in cur.fetchall()])
+        rows = cur.fetchall()
+    stats = gis_reference.zone_stats()
+    for row in rows:
+        if row["id"] in stats:
+            row["observation"] = stats[row["id"]]
+    return collection([{"type": "Feature", "id": row["id"],
+                        "geometry": row.pop("geometry"), "properties": row}
+                       for row in rows])

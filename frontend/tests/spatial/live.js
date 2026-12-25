@@ -1,4 +1,4 @@
-// 只读核验独立 V38 服务，显式运行，避免无数据库时误报。
+// 可用本机服务，也可由浏览器回归传入随机端口的隔离库。
 import assert from 'node:assert/strict'
 import fixture from './cases.json' with {type:'json'}
 import { listSpots, request } from '../../src/api.js'
@@ -8,10 +8,12 @@ import { within } from '../../src/spatial/nearby.js'
 import { matches } from '../../src/catalog.js'
 
 const original = globalThis.fetch
-globalThis.fetch = (url, init) => original('http://127.0.0.1:5173' + url, init)
+const origin = process.argv[2] || 'http://127.0.0.1:5173/'
+assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+\/$/)
+globalThis.fetch = (url, init) => original(new URL(url, origin), init)
 const cases = fixture.cases
 const spots = (await listSpots()).filter(s => !s.is_custom)
-assert.equal(spots.length,29)
+assert.equal(spots.length,cases.find(c=>c.id==='S4-all').expected.count)
 for (const {id,input,expected} of cases.filter(c=>c.id.startsWith('S1'))) {
   const center = spots.find(s=>s.id===input.center_id)
   const visible = spots.filter(s=>matches(s,{...input,region:'全部',bortle:9,text:''}))

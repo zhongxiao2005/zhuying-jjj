@@ -3,7 +3,7 @@
     "spot_id": 9,
     "lng": 114.83,
     "lat": 39.98,
-    "reviewed_on": "2026-12-22",
+    "reviewed_on": "2026-12-25",
     "photos": [
       {
         "id": "09_P02",
@@ -56,12 +56,12 @@
       ]
     },
     "online_panorama": {
-      "title": "小五台山金河景区入口全景",
-      "url": "https://www.720yun.com/vr/078j55saeu2",
-      "author": "交通新观察",
+      "title": "河北蔚县小五台山西南侧",
+      "url": "https://www.skypixel.com/photo360s/0656ebaa-30b5-47af-8ccf-30a682f15408",
+      "author": "Sam",
       "relation": "周边参考",
-      "checked": "2026-12-22",
-      "note": "画面为金河景区入口，不能据此定位东台峰顶。"
+      "checked": "2026-12-25",
+      "note": "蔚县小五台山西南侧航拍，转动视角可看山脊。不能据此定位东台峰顶或推断通行条件。"
     },
     "site_review": {
       "status": "待核实",
@@ -96,7 +96,7 @@
     "spot_id": 1,
     "lng": 115.5,
     "lat": 39.98,
-    "reviewed_on": "2026-12-22",
+    "reviewed_on": "2026-12-25",
     "photos": [
       {
         "id": "01_P02",
@@ -150,12 +150,12 @@
       ]
     },
     "online_panorama": {
-      "title": "东灵山云海",
-      "url": "https://www.720yun.com/t/12vkz7p7rd9?scene_id=81275544",
-      "author": "Eric Zhang",
-      "relation": "位置未知",
-      "checked": "2026-12-22",
-      "note": "拍摄高度与具体位置未确认，可能为航拍。"
+      "title": "北京第一峰东灵山",
+      "url": "https://www.skypixel.com/photo360s/11121edd-22e8-4ac0-9152-9b6ebf2d1916",
+      "author": "Al3x",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "草甸与云海的航拍视角，峰顶地面站位待核实。"
     },
     "site_review": {
       "status": "待核实",
@@ -194,7 +194,7 @@
     "spot_id": 2,
     "lng": 115.78,
     "lat": 40.58,
-    "reviewed_on": "2026-12-22",
+    "reviewed_on": "2026-12-25",
     "photos": [
       {
         "id": "02_P02",
@@ -252,12 +252,12 @@
       ]
     },
     "online_panorama": {
-      "title": "海陀山",
-      "url": "https://www.720yun.com/vr/6e2jzzkOvk3",
-      "author": "Sunknight",
-      "relation": "位置未知",
-      "checked": "2026-12-22",
-      "note": "尚未确认画面对应大海坨或小海坨。"
+      "title": "张家口海坨山",
+      "url": "https://www.skypixel.com/photo360s/6a3d6561-f2ce-42ba-86be-3f2909a5f196",
+      "author": "小唐",
+      "relation": "周边参考",
+      "checked": "2026-12-25",
+      "note": "作品标注张家口一侧，供比较山脊走势。尚未确认大海坨或小海坨的具体站位。"
     },
     "site_review": {
       "status": "有冲突",
@@ -288,7 +288,7 @@
     "spot_id": 16,
     "lng": 115.2,
     "lat": 39.1,
-    "reviewed_on": "2026-12-22",
+    "reviewed_on": "2026-12-25",
     "photos": [
       {
         "id": "16_P02",
@@ -341,12 +341,12 @@
       ]
     },
     "online_panorama": {
-      "title": "狼牙山风景区全景",
-      "url": "https://www.720yun.com/vr/888jzOmukw9",
-      "author": "铭洋四海",
+      "title": "狼牙山五壮士纪念塔",
+      "url": "https://www.720yun.com/vr/ea4jzzyvsO8",
+      "author": "阿江",
       "relation": "同景区",
-      "checked": "2026-12-22",
-      "note": "包含多个游览点，摄影视角与原站位的关系待核实。"
+      "checked": "2026-12-25",
+      "note": "鸟瞰狼牙山五壮士纪念塔与山脊，不能据此推断山路通行条件。"
     },
     "site_review": {
       "status": "待核实",
@@ -375,7 +375,7 @@
     "spot_id": 18,
     "lng": 117.28,
     "lat": 40.1,
-    "reviewed_on": "2026-12-22",
+    "reviewed_on": "2026-12-25",
     "photos": [
       {
         "id": "18_P02",
@@ -434,12 +434,12 @@
       ]
     },
     "online_panorama": {
-      "title": "蓟州文旅-挂月峰",
-      "url": "https://www.720yun.com/vr/ca9jtOhwef3",
-      "author": "川奈久之",
+      "title": "蓟州盘山风景区",
+      "url": "https://www.qkk.cn/vr/101/48/",
+      "author": "去看看（作者待核实）",
       "relation": "同景区",
-      "checked": "2026-12-22",
-      "note": "可参考挂月峰附近的阶梯和山体。"
+      "checked": "2026-12-25",
+      "note": "景区入口与山体的鸟瞰视角，未确认挂月峰站位。"
     },
     "site_review": {
       "status": "待核实",
@@ -472,6 +472,476 @@
         "obstruction_distance_m": 598.829,
         "candidate_name": "盘山挂月峰"
       }
+    }
+  },
+  {
+    "spot_id": 3,
+    "lng": 115.58,
+    "lat": 39.84,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "百花山—百花草甸",
+      "url": "https://www.skypixel.com/photo360s/33b93f83-a4b9-4754-b558-0f550863775b",
+      "author": "贝勒爷",
+      "relation": "周边参考",
+      "checked": "2026-12-25",
+      "note": "可从高处看草甸和林缘，主峰取景方向待核实。"
+    }
+  },
+  {
+    "spot_id": 4,
+    "lng": 116.53,
+    "lat": 40.47,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "箭扣镇北楼航拍",
+      "url": "https://www.skypixel.com/photo360s/bebd9e53-2042-436f-bf9c-b686f0beb92f",
+      "author": "martinmo",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "航拍镇北楼一带，不能据此确定登城路线或地面落脚点。"
+    }
+  },
+  {
+    "spot_id": 5,
+    "lng": 116.45,
+    "lat": 40.62,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "北京密云·白河峡谷丨高空扁带（VR全景）",
+      "url": "https://www.720yun.com/vr/e45jz7yyen2",
+      "author": "Yecker",
+      "relation": "周边参考",
+      "checked": "2026-12-25",
+      "note": "画面包含峡谷高空活动，不能据此确定山脊上的地面机位。"
+    }
+  },
+  {
+    "spot_id": 6,
+    "lng": 116.394,
+    "lat": 39.925,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "景山公园",
+      "url": "https://f683ew1y5.wasee.com/wt/f683ew1y5",
+      "author": "云视 VR（画面署名）",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "可在「场景切换」中选「万春亭」，比较亭前与山顶视角。"
+    },
+    "guide": {
+      "themes": "中轴线、故宫屋脊、城市天际线",
+      "seasons": "四季均可尝试。秋冬优先挑能见度好的日子，夏季可让树冠进入前景。",
+      "light": "南望时先看屋脊受光，斜射光便于区分前后几排屋面。",
+      "composition": "从允许停留的观景处向南取景。先让中轴线居中，再试着裁掉天空，只留一层层屋脊。",
+      "lens": "全画幅等效 35–50 mm 拍全景，70–200 mm 取屋顶细节。",
+      "exposure": "可从 f/8 起试拍，检查亮瓦是否过曝。天空过亮时单独为屋面测光。",
+      "difficulty": "未知",
+      "access": null,
+      "precautions": "人多时避免占用通道，器材使用以现场规定为准。",
+      "source": "https://www.visitbeijing.com.cn/article/4JAA4LphT9T",
+      "source_label": "北京旅游网 · 站在万春亭上可俯瞰故宫全景",
+      "checked": "2026-12-23",
+      "note": "万春亭提供的是俯瞰视角。地图点位和外站全景的拍摄高度均需另行核对。"
+    }
+  },
+  {
+    "spot_id": 7,
+    "lng": 116.462,
+    "lat": 39.909,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "北京国贸夜景720全景",
+      "url": "https://www.skypixel.com/photo360s/c878d5af-c401-4691-8973-fe578794a808",
+      "author": "Leo叔叔爱摄影",
+      "relation": "周边参考",
+      "checked": "2026-12-25",
+      "note": "国贸夜景航拍，地面取景的楼层和遮挡情况待核实。"
+    }
+  },
+  {
+    "spot_id": 8,
+    "lng": 117.48,
+    "lat": 40.59,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "雾灵山国家级自然保护区",
+      "url": "https://www.720yun.com/t/20ejkrsy5k4",
+      "author": "Luyanfeng",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "保护区景观参考，未确认峰顶站位或通行条件。"
+    }
+  },
+  {
+    "spot_id": 10,
+    "lng": 117.24,
+    "lat": 40.68,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "VR全景——万里长城金山独秀 金山岭长城",
+      "url": "https://9kvr.cn/tour/index?id=6781df12e00fd38",
+      "author": "pano360",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "可切换城墙、断壁和敌楼等场景，拍摄位置随场景变化。"
+    },
+    "guide": {
+      "themes": "山脊长城、敌楼、文字砖",
+      "seasons": "春夏可用植被衬托墙体，秋冬可突出山脊和墙体的线条。",
+      "light": "侧光能分开起伏的山脊。阴天可改拍砖石纹理。",
+      "composition": "在开放段找一处墙体转折，让近处城墙引向远处敌楼。遇到文字砖时，另拍一张包含周围砌砖的局部。",
+      "lens": "全画幅等效 24–35 mm 交代走向，70–200 mm 叠合远近敌楼。",
+      "exposure": "可从 f/8、1/250 秒试起，风大时提高快门速度并检查细节。",
+      "difficulty": "未知",
+      "access": null,
+      "precautions": "只在允许通行的区域拍摄，避开湿滑台阶，不攀爬墙体。",
+      "source": "https://whly.hebei.gov.cn/c/2026-05-11/585098.html",
+      "source_label": "河北省文化和旅游厅 · 承德金山岭：文字砖墙藏史 麒麟影壁留韵",
+      "checked": "2026-12-23",
+      "note": "资料介绍金山岭长城整体景观，无法据此确定具体敌楼或拍摄点。"
+    }
+  },
+  {
+    "spot_id": 11,
+    "lng": 117.27,
+    "lat": 42.4,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "720VR全景 | 飞阅塞罕坝2022",
+      "url": "https://www.720yun.com/vr/b432dxO8jlw",
+      "author": "Luyanfeng",
+      "relation": "周边参考",
+      "checked": "2026-12-25",
+      "note": "塞罕坝机械林场航拍，可切换到七星湖等场景，林间地面视野待核实。"
+    }
+  },
+  {
+    "spot_id": 12,
+    "lng": 116.6,
+    "lat": 41.6,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "丰宁坝上草原",
+      "url": "https://www.skypixel.com/photo360s/8b59b1c3-996f-46c6-9150-1709eaf5c64c",
+      "author": "湛 哥",
+      "relation": "周边参考",
+      "checked": "2026-12-25",
+      "note": "草原与林地的高空视角，具体草坡和道路待核实。"
+    }
+  },
+  {
+    "spot_id": 13,
+    "lng": 119.53,
+    "lat": 39.83,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "北戴河鸽子窝雪后",
+      "url": "https://www.skypixel.com/photo360s/466f887c-9002-4622-a372-3123548ac11e",
+      "author": "作者未显示",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "雪后海岸鸟瞰。作者注明天空经过合成，鹰角亭地面视角待核实。"
+    },
+    "guide": {
+      "themes": "鸽子窝、鹰角石、海上晨光",
+      "seasons": "四季海面光带的位置会变，拍摄前可用地图对照当天的日出方位。",
+      "light": "若开放时段允许，可从日出前的冷色天光拍到海面出现暖色反光。",
+      "composition": "从岸上安全位置先校平海平线。能看到鹰角石时，让岩石落在画面一侧，给海面反光留出空间。",
+      "lens": "全画幅等效 24–35 mm 兼顾岸线，70–200 mm 截取浪花与光带。",
+      "exposure": "以明亮海面为测光参考，尝试降低 0.7 EV，并检查高光。",
+      "difficulty": "未知",
+      "access": null,
+      "precautions": "提前核对潮汐、风浪和开放公告，避免进入湿滑礁石区。",
+      "source": "https://eco.gov.cn/news_info/40298.html",
+      "source_label": "生态中国网 · 秦皇岛北戴河风景名胜区",
+      "checked": "2026-12-23",
+      "note": "能否同时拍到岩石与日出取决于季节、实际视野和开放范围。"
+    }
+  },
+  {
+    "spot_id": 14,
+    "lng": 119.28,
+    "lat": 39.7,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "阿那亚礼堂",
+      "url": "https://www.skypixel.com/photo360s/32a943fd-f55f-4446-8cc7-496714ff29e9",
+      "author": "飞天麻团",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "海岸航拍，转向沙滩可看白色礼堂，取景角度与地面不同。"
+    }
+  },
+  {
+    "spot_id": 15,
+    "lng": 116,
+    "lat": 38.9,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "白洋淀全景",
+      "url": "https://www.720yun.com/t/689jOOhuuk2",
+      "author": "度时光",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "从高处看水道和岸线分布，具体地面站位待核实。"
+    }
+  },
+  {
+    "spot_id": 17,
+    "lng": 117.185,
+    "lat": 39.154,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "天津之眼",
+      "url": "https://www.qkk.cn/vr/101/29/",
+      "author": "去看看（作者待核实）",
+      "relation": "周边参考",
+      "checked": "2026-12-25",
+      "note": "可从河岸看摩天轮和桥，实际拍摄岸别待核实。"
+    },
+    "guide": {
+      "themes": "跨海河摩天轮、桥梁、城市倒影",
+      "seasons": "四季均可试拍，优先选择水面风浪较小的傍晚。",
+      "light": "蓝调时段若亮灯，天空和轮廓灯容易同时保留细节。",
+      "composition": "从允许停留的岸边观察轮体和倒影。先竖拍完整圆形与反光，再横拍一张纳入桥梁和两岸建筑。",
+      "lens": "全画幅等效 24–35 mm 拍两岸环境，50–85 mm 突出轮体。",
+      "exposure": "手持可从 1/100 秒试起。允许架设脚架时可另试 1–3 秒，比较水纹变化。",
+      "difficulty": "未知",
+      "access": null,
+      "precautions": "避开车道和骑行通道，留意岸边护栏，现场亮灯情况需另行确认。",
+      "source": "https://www.tj.gov.cn/sq/yztj/jqjs/202005/t20200520_2467986.html",
+      "source_label": "天津政务网 · 天津之眼摩天轮",
+      "checked": "2026-12-23",
+      "note": "参考画面可帮助选择河岸视角，无法据此确定轮体运行或亮灯时间。"
+    }
+  },
+  {
+    "spot_id": 19,
+    "lng": 117.7,
+    "lat": 39,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "天津滨海新区航拍全景VR",
+      "url": "https://www.qkk.cn/vr/101/199/?startscene=scene1012",
+      "author": "去看看（作者待核实）",
+      "relation": "周边参考",
+      "checked": "2026-12-25",
+      "note": "链接指定「于家堡」场景。鸟瞰滨海街区，地面可见的天际线可能不同。"
+    }
+  },
+  {
+    "spot_id": 20,
+    "lng": 117.3,
+    "lat": 40.25,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "黄崖关长城",
+      "url": "https://www.720yun.com/vr/80cjzOkfry2",
+      "author": "Luyanfeng",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "可参考黄崖关长城地形，具体敌楼和拍摄方向待核实。"
+    }
+  },
+  {
+    "spot_id": 21,
+    "lng": 114.136556,
+    "lat": 37.829428,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "苍岩山风景名胜区",
+      "url": "https://www.skypixel.com/photo360s/3e1ca094-374f-45b5-8b75-72d6ab9b04ef",
+      "author": "航拍",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "可从空中看山崖和峡谷，桥楼殿的地面视角待核实。"
+    }
+  },
+  {
+    "spot_id": 22,
+    "lng": 114.763833,
+    "lat": 37.719833,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "河北赵县赵州桥720VR全景",
+      "url": "https://www.720yun.com/t/b7akuw7eO1e",
+      "author": "闪念无极",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "从高处看桥拱和水面倒影，河岸取景角度待核实。"
+    },
+    "guide": {
+      "themes": "敞肩石拱、桥身轮廓、水面倒影",
+      "seasons": "春夏可用岸边枝叶框景，秋冬可突出石拱线条。",
+      "light": "试用侧光表现拱券纹理。水面平静时可兼顾倒影。",
+      "composition": "在开放岸段寻找桥身侧面，给主拱和两肩小拱留出完整轮廓。换一个角度比较小拱是否重叠。",
+      "lens": "全画幅等效 28–50 mm 拍桥身，70–135 mm 取拱券细节。",
+      "exposure": "可从 f/8、ISO 100 试起，兼顾浅色石材和暗部。手持时优先保证快门速度。",
+      "difficulty": "未知",
+      "access": null,
+      "precautions": "不要为取倒影跨越护栏或走入河道。",
+      "source": "https://www.sjz.gov.cn/columns/aee01a7b-4f7d-42b0-a53b-8c8029713e07/202509/25/5dbbfb1d-8b64-450d-923d-6c06419db04f.html",
+      "source_label": "石家庄市人民政府 · 赵州桥",
+      "checked": "2026-12-23",
+      "note": "画面中的水位、植被和遮挡仅代表拍摄当时的情况。"
+    }
+  },
+  {
+    "spot_id": 23,
+    "lng": 114.501961,
+    "lat": 37.065831,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "河北邢台清风楼720VR全景",
+      "url": "https://www.720yun.com/t/6bakuw8bO2l",
+      "author": "闪念无极",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "清风楼亮灯后的夜景，可从高处看楼体与广场，街面视线待核实。"
+    }
+  },
+  {
+    "spot_id": 24,
+    "lng": 113.617222,
+    "lat": 36.643333,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "河北涉县娲皇宫720VR全景",
+      "url": "https://www.720yun.com/t/5avk67dws79",
+      "author": "闪念无极",
+      "relation": "周边参考",
+      "checked": "2026-12-25",
+      "note": "作品展示娲皇宫景区，未确认补天谷山脊的取景位置。"
+    }
+  },
+  {
+    "spot_id": 25,
+    "lng": 115.598574,
+    "lat": 37.593628,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "衡水湖国家级自然保护区俯瞰",
+      "url": "https://www.720yun.com/t/82bjurkaen1",
+      "author": "Luyanfeng",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "可切换视角俯瞰衡水湖和周边湿地，具体岸边站位待核实。"
+    },
+    "guide": {
+      "themes": "湿地水鸟、芦苇、水面层次",
+      "seasons": "不同季节可见鸟种有变化。可先查全季观鸟图，再按实际活动情况构图。",
+      "light": "清晨或傍晚的低角度光线适合勾勒鸟羽和芦苇，逆光时可尝试剪影。",
+      "composition": "优先在允许使用的观鸟台远距离拍摄。让芦苇作前景，在水鸟游动方向多留一些空间。",
+      "lens": "全画幅等效 100–200 mm 带入湿地环境，400 mm 以上适合远距离拍鸟。",
+      "exposure": "飞鸟可从连续对焦、1/1600 秒和自动 ISO 试起。白色羽毛要检查高光。",
+      "difficulty": "未知",
+      "access": null,
+      "precautions": "遵守保护区规定，不投喂、不诱拍、不靠近巢区。",
+      "source": "https://www.forestry.gov.cn/c/www/mtbd/552892.jhtml",
+      "source_label": "国家林业和草原局 · 河北衡水湖国家自然保护区发布全季观鸟图",
+      "checked": "2026-12-23",
+      "note": "观鸟资料用于了解季节与环境，无法保证在地图所示位置看到特定鸟种。",
+      "additional_sources": [
+        {
+          "label": "河北省文化和旅游厅 · 衡水湖畔，来场观鸟游",
+          "url": "https://whly.hebei.gov.cn/c/2026-08-20/586183.html"
+        }
+      ]
+    }
+  },
+  {
+    "spot_id": 26,
+    "lng": 117.015889,
+    "lat": 38.206056,
+    "reviewed_on": "2026-12-25",
+    "online_panorama": {
+      "title": "河北沧州铁狮子720VR全景",
+      "url": "https://www.720yun.com/t/7avkberq5il",
+      "author": "闪念无极",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "可参考铁狮子外观，拍摄距离和角度待核实。"
+    }
+  },
+  {
+    "spot_id": 30,
+    "lng": 118.1516075,
+    "lat": 39.6017022,
+    "reviewed_on": "2026-12-25",
+    "site_review": {
+      "status": "待核实",
+      "station_note": "唐山市路南区南湖景区，取丹凤朝阳广场北侧步道的地图节点。海拔取自地形估算，未现场测量。",
+      "target_note": "广场雕塑可作取景参考。水面及倒影是否可见取决于现场遮挡，未绑定拍摄目标。",
+      "access_note": "请先核对景区开放区域和夜间出入口，拍摄时避开通行路线。",
+      "checked": "2026-12-25",
+      "sources": [
+        {"label": "© OpenStreetMap 贡献者 · 步道节点", "url": "https://www.openstreetmap.org/node/8443062223"},
+        {"label": "OpenStreetMap · 广场北侧步道", "url": "https://www.openstreetmap.org/way/909331587"}
+      ]
+    },
+    "guide": {
+      "themes": "城市湖景、广场雕塑、蓝调",
+      "seasons": "四季可尝试，想拍倒影时先看水面是否平静。",
+      "light": "日落前先看雕塑轮廓，蓝调时段再等天空与灯光亮度接近。",
+      "composition": "从步道看向广场，给雕塑留出干净的天空背景。若视线被挡，沿开放步道寻找湖面倒影。",
+      "lens": "用 24–35 mm 交代广场环境，换中焦压缩远景。",
+      "exposure": "以亮灯区域为准检查高光，水面与天空反差大时可包围曝光。",
+      "difficulty": "未知",
+      "access": null,
+      "precautions": "不要跨越临水护栏。实际照明和开放时间以景区当天公告为准。",
+      "source": "https://whly.hebei.gov.cn/c/2025-07-14/581553.html",
+      "source_label": "河北省文化和旅游厅 · 唐山南湖景区",
+      "checked": "2026-12-25",
+      "note": "景区资料供选景，构图建议未在该节点实拍验证。"
+    },
+    "online_panorama": {
+      "title": "唐山南湖风景区",
+      "url": "https://www.skypixel.com/photo360s/346953bd-d377-4ff6-8ced-e6cc790e2ed9",
+      "author": "luyanfeng",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "南湖景区航拍，可观察湖岸与城市的关系。广场北侧步道的视野待核实。"
+    }
+  },
+  {
+    "spot_id": 31,
+    "lng": 116.634261,
+    "lat": 39.5340509,
+    "reviewed_on": "2026-12-25",
+    "site_review": {
+      "status": "待核实",
+      "station_note": "廊坊市安次区隆福寺内步行区边缘的地图节点。海拔取自地形估算，未现场测量。",
+      "target_note": "以仿隋唐建筑的屋檐和中轴布局为取景参考，未核实固定拍摄方向。",
+      "access_note": "地图标记不能证明可以进入或摄影。请先核实开放时间、允许拍摄的范围和三脚架规定。",
+      "checked": "2026-12-25",
+      "sources": [
+        {"label": "© OpenStreetMap 贡献者 · 步行区边缘节点", "url": "https://www.openstreetmap.org/node/11246127218"},
+        {"label": "OpenStreetMap · 隆福寺步行区", "url": "https://www.openstreetmap.org/way/1213877675"}
+      ]
+    },
+    "guide": {
+      "themes": "仿古建筑、檐下光影、日落剪影",
+      "seasons": "四季可尝试，晴天留意檐下投影。",
+      "light": "优先在开放时段找侧光。若日落前已闭园，就改拍午后檐角的明暗层次。",
+      "composition": "先找对称的屋脊和柱列，再从侧面观察相邻屋檐的重叠关系。",
+      "lens": "用 28–50 mm 保持建筑线条平稳，长焦单独取檐角。",
+      "exposure": "明亮天空与暗部屋檐同框时优先保住天空细节。",
+      "difficulty": "未知",
+      "access": null,
+      "precautions": "尊重场所规定，避开活动和人流。未获允许时不拍摄殿内及人员。",
+      "source": "https://www.visitbeijing.com.cn/article/4N9tBNln2co?device=amp",
+      "source_label": "北京旅游网 · 廊坊景点大赏（隆福寺）",
+      "checked": "2026-12-25",
+      "note": "景观介绍仅供取景参考，现场可达性与视线待核实。"
+    },
+    "online_panorama": {
+      "title": "廊坊隆福寺全景",
+      "url": "https://www.skypixel.com/photo360s/81261a4c-cae1-4c11-94ec-b9982ca01835",
+      "author": "DJI yqzwwrt",
+      "relation": "同景区",
+      "checked": "2026-12-25",
+      "note": "隆福寺建筑群航拍，可比较屋脊层次。广场地面视线待核实。"
     }
   }
 ]

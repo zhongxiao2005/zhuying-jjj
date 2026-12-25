@@ -1,6 +1,7 @@
 // 由 check_browser.py 传入隔离的本机服务。使用已有构建，不写机位，不访问外部地图或天气。
 const assert = require('node:assert/strict')
 const { chromium } = require('playwright-core')
+const publicCount = require('../data/spots.json').length
 const url = process.argv[2]
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 
@@ -8,7 +9,7 @@ async function coveredControls(page) {
   return page.locator('.filter-head, .mode-switch button, .map-tools button, .timeline input, .timeline button')
     .evaluateAll(controls => controls.flatMap(el => {
       const { x, y, width, height } = el.getBoundingClientRect()
-      if (el.disabled || !width || !height) return []
+      if (el.disabled || !width || !height || getComputedStyle(el).visibility === 'hidden') return []
       const hit = document.elementFromPoint(x + width / 2, y + height / 2)
       if (el.contains(hit)) return []
       return [(el.ariaLabel || el.innerText.split('\n')[0]) + ' 被 ' + (hit?.className || '视口边缘') + ' 遮挡']
@@ -101,12 +102,141 @@ async function mobile(page) {
   console.log('PASS 手机日期上限及刷新恢复时间轴起点和末端')
 }
 
+async function detailLayout(page) {
+  // 带全景入口和旋转按钮的机位会占用最长的工具栏。
+  await page.goto(url + '?spot=27&mode=3d&at=2026-12-22T08:04', { waitUntil: 'domcontentloaded' })
+  await page.locator('.detail .terrain').waitFor()
+  await page.locator('.map-tools .pano-tool').waitFor()
+  await page.locator('.map-status').filter({hasText:'高程',hasNotText:'加载中'}).waitFor()
+  for (const [width, height] of [[1366,768],[1024,768],[921,630],[800,600],[620,570],[390,844],[320,640],
+    [844,390],[667,375],[640,320],[568,320]]) {
+    await page.setViewportSize({width, height})
+    assert.ok((await page.locator('.detail').boundingBox()).height >= 120, width + 'px 机位详情高度不足')
+    assert.ok((await page.locator('.weather').boundingBox()).height >= 35, width + 'px 天气入口高度不足')
+    assert.deepEqual(await coveredControls(page), [], width + 'px 按钮遮挡')
+    const errors = await page.locator('.detail,.timeline,.map-tools,.map-status,.ray-key,.retry-images')
+      .evaluateAll(nodes => {
+        const failures = [], boxes = []
+        for (const node of nodes) {
+          const r = node.getBoundingClientRect()
+          if (!r.width || !r.height) continue
+          if (r.left < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)
+            failures.push(node.className + ' 超出视口')
+          for (const [name, b] of boxes) {
+            if (Math.min(b.right,r.right) - Math.max(b.left,r.left) > 1 &&
+                Math.min(b.bottom,r.bottom) - Math.max(b.top,r.top) > 1)
+              failures.push(name + ' 与 ' + node.className + ' 重叠')
+          }
+          boxes.push([node.className,r])
+        }
+        return failures
+      })
+    assert.deepEqual(errors, [], width + 'px 详情布局')
+  }
+  console.log('PASS 投影、平板和窄屏的详情、图例、状态、工具栏和时间轴互不遮挡')
+}
+
+async function hitTargets(page) {
+  const tap = async el => {
+    const r = await el.boundingBox()
+    await page.touchscreen.tap(r.x+r.width/2, r.y+r.height/2)
+  }
+  const size = (width,height) => page.setViewportSize({width,height})
+  const selectedVisible = () => page.waitForFunction(() => {
+    const pin = document.querySelector('.marker.selected')
+    const r = pin?.getBoundingClientRect()
+    return r && r.top >= 0 && r.bottom < innerHeight &&
+      pin.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2))
+  })
+  await page.goto(url+'?mode=2d&at=2026-12-22T08:04',{waitUntil:'domcontentloaded'})
+  const head = page.locator('.filter-head')
+  await head.filter({hasText:`${publicCount} / ${publicCount}`}).waitFor()
+  await button(page,'空间分析').waitFor()
+  await page.locator('.actions button').filter({hasText:'对比'}).tap()
+  for (const id of ['1','2','27']) await page.getByLabel('添加对比机位').selectOption(id)
+  const compare = page.locator('.compare')
+  await compare.locator('thead').waitFor()
+  for (const [width,height] of [[1366,768],[320,640],[360,800],[390,844]]) {
+    await size(width,height)
+    await compare.evaluate(el=>el.scrollTop=el.scrollHeight)
+    const columns = await compare.locator('.close, thead .chosen').evaluateAll(items=>items.map(el=>{
+      const r = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+    }))
+    assert.deepEqual(columns,[true,true,true,true],width+'px 对比标题或关闭按钮被遮挡')
+  }
+  await tap(button(page,'关闭机位对比'))
+  await compare.waitFor({state:'hidden'})
+  assert.equal(await button(page,'二维地图').getAttribute('aria-pressed'),'true')
+  console.log('PASS 桌面和手机对比表滚到底，三列机位名及关闭键可用，触摸关闭不切换地图')
+
+  await size(360,740)
+  await head.tap()
+  await tap(head.locator('svg').last())
+  await page.locator('.filter-body').waitFor({state:'hidden'})
+  await button(page,'天气云图').tap()
+  await head.tap()
+  await page.locator('.layers-head').tap()
+  await page.getByLabel('卫星夜光',{exact:true}).check()
+  await page.getByLabel('选择机位').selectOption('1')
+  await page.locator('.detail .terrain').waitFor()
+  assert.equal(await button(page,'天气云图').getAttribute('aria-expanded'),'false')
+  await size(320,640)
+  await button(page,'关闭机位详情').tap()
+  await button(page,'定位当前机位').tap()
+  await page.waitForTimeout(500)
+  await page.locator('.reopen').tap()
+  await selectedVisible()
+  await page.locator('.night-key summary').tap()
+  await page.locator('.night-legend').waitFor()
+  await page.locator('.night-key summary').tap()
+  await button(page,'三维地形').tap()
+  await button(page,'定位当前机位').tap()
+  await page.waitForTimeout(500)
+  await selectedVisible()
+  await button(page,'二维地图').tap()
+  await page.waitForTimeout(500)
+  await selectedVisible()
+  await size(844,390)
+  await selectedVisible()
+  await size(320,640)
+  await selectedVisible()
+  await button(page,'地图选拍摄目标').tap()
+  await button(page,'取消选目标').tap()
+  await button(page,'地图探查').tap()
+  await page.locator('.inspect-tip').waitFor()
+  await page.touchscreen.tap(160,320)
+  await page.locator('.detail h2').filter({hasText:'临时取景点'}).waitFor()
+  await selectedVisible()
+  console.log('PASS 触摸筛选箭头、天气展开选点、图例开合、重新定位、选择目标和中心探查')
+
+  await size(568,320)
+  await button(page,'空间分析').tap()
+  const panel = page.locator('.spatial-panel')
+  await button(panel,'多边形').tap()
+  assert.ok(await head.isDisabled())
+  await tap(head)
+  await page.touchscreen.tap(97,170)
+  await panel.getByText(/已选 1 点/).waitFor()
+  await button(panel,'取消').tap()
+  await button(panel,'关闭工具箱').tap()
+  await panel.waitFor({state:'hidden'})
+  await button(page,'天气云图').tap()
+  await page.locator('.weather-body').waitFor()
+  console.log('PASS 横屏触摸禁用筛选不穿透，可绘图、退出工具箱和展开天气')
+  await size(320,640)
+  await page.goto(url+'?mode=2d&spot=1',{waitUntil:'domcontentloaded'})
+  await page.locator('.detail .terrain').waitFor()
+  await selectedVisible()
+  console.log('PASS 竖屏直达、横竖屏切换及二三维转换后定位点可见')
+}
+
 async function ranking(page) {
   let requests = 0
   await page.route(url + 'api/spots/ranking**', route => {
     requests++
     const start = new URL(route.request().url()).searchParams.get('at')
-    if (requests === 2) return route.fulfill({ json: { start, items: [], total: 29 } })
+    if (requests === 2) return route.fulfill({ json: { start, items: [], total: publicCount } })
     const row = (id, day, night) => ({
       id, fetched_at: new Date().toISOString(), expires_at: new Date(Date.now() + 3600000).toISOString(),
       day: Array(49).fill(day), night: Array(49).fill(night),
@@ -117,7 +247,7 @@ async function ranking(page) {
         score:94+i,terrain_status:['visible','blocked','unknown','below_horizon'][i]} }
     })
     items[3].night[48] = 100
-    return route.fulfill({ json: { start, items, total: 29 } })
+    return route.fulfill({ json: { start, items, total: publicCount } })
   })
   await page.goto(url + '?at=2028-02-29T00:00&mode=2d', { waitUntil: 'domcontentloaded' })
   await page.getByText(/机位库 ·/).waitFor()
@@ -128,8 +258,8 @@ async function ranking(page) {
   const names = async () => rows.locator('.name').allTextContents()
   await order.selectOption('radiance')
   await rows.first().waitFor()
-  assert.deepEqual((await names()).slice(0,2),['丰宁坝上','东灵山'])
-  assert.match(await page.locator('.radiance').innerText(), /2025-10 · 28 个机位/)
+  assert.deepEqual((await names()).slice(0,2),['丰宁坝上','白河峡谷'])
+  assert.match(await page.locator('.radiance').innerText(), new RegExp(`2025-12 · ${publicCount - 1} 个机位`))
   assert.match(await page.getByLabel('选择机位').locator('option').last().innerText(),/样本少.*阿那亚礼堂/)
   const previousTime = await page.locator('.timeline input[type=range]').inputValue()
   await rows.first().click()
@@ -139,14 +269,17 @@ async function ranking(page) {
   console.log('PASS 卫星夜光按观测排序，低样本不入榜，不请求天气排名或改变时间')
   const hide = page.getByRole('checkbox',{name:/隐藏海拔待核对机位/})
   const choices = page.getByLabel('选择机位').locator('option')
-  assert.match(await rows.nth(1).innerText(),/核对站位.*查通行限制/)
+  assert.match(await rows.nth(1).innerText(),/核对站位/)
+  assert.match(await choices.filter({hasText:'东灵山'}).innerText(),/核对站位.*查通行限制/)
   assert.match(await page.getByLabel('选择机位').locator('option[value="2"]').innerText(),/站位冲突.*查通行限制/)
   await hide.check()
-  assert.equal(await choices.count(),20)
+  assert.equal(await choices.count(),publicCount + 1 - 10)
   assert.ok(!(await names()).includes('东灵山'))
-  assert.doesNotMatch(await page.getByLabel('选择机位').innerText(),/核对站位/)
+  // 仅按海拔差筛选。唐山、廊坊的地面估高与档案接近，实际站位仍须核实。
+  const warnings = choices.filter({hasText:/核对站位|站位冲突/})
+  assert.deepEqual(await warnings.evaluateAll(options => options.map(o => Number(o.value)).sort((a,b) => a-b)),[30,31])
   await hide.uncheck()
-  assert.equal(await choices.count(),30)
+  assert.equal(await choices.count(),publicCount + 1)
   console.log('PASS 站位偏差提示及筛选，隐藏 10 个海拔差异较大机位后可恢复')
   await order.selectOption('day')
   await rows.first().waitFor()
@@ -199,8 +332,8 @@ async function run() {
   const browser = await chromium.launch({ channel: 'chrome', headless: true,
     args: ['--enable-webgl', '--enable-unsafe-swiftshader'] })
   try {
-    for (const scenario of [mobile, ranking]) {
-      const phone = scenario === mobile
+    for (const scenario of [mobile, detailLayout, hitTargets, ranking]) {
+      const phone = scenario === mobile || scenario === hitTargets
       const page = await browser.newPage({
         viewport: phone ? { width: 390, height: 844 } : { width: 1520, height: 940 },
         isMobile: phone, hasTouch: phone, timezoneId: 'Asia/Shanghai', serviceWorkers: 'block',
@@ -215,6 +348,8 @@ async function run() {
         const req = route.request()
         if (!/^https?:/.test(req.url())) return route.continue()
         if (!req.url().startsWith(url)) return route.abort()
+        if (req.method() === 'POST' && req.url() === url + 'api/clouds/fy4b/start')
+          return route.fulfill({json:{source:'fy4b',status:'offline',frames:[]}})
         if (req.method() === 'GET' || req.method() === 'HEAD' ||
             (req.url() === url + 'api/spots/preview' && req.method() === 'POST' && req.postDataJSON().online === false)) {
           return route.continue()

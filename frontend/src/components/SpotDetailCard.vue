@@ -9,6 +9,7 @@ import { request } from '../api.js'
 import { isFresh, sourceLabel, weatherAt } from '../forecast.js'
 import { gapLabel, penaltyText } from '../scoreInputs.js'
 import { nightlightReference } from '../catalog.js'
+import { regionWarning } from '../preview/fieldNotes.js'
 import { moonlessDurations, moonlessSlot, moonlessWeather } from '../moonless.js'
 import { stationOf } from '../station.js'
 import { beijing, bestWindow, clock, dateLabel, hour, sunAt } from '../time.js'
@@ -51,7 +52,11 @@ const moonlessChoices = computed(() => moonlessDurations.map(minutes => ({
 // 跟随“现在”可能裁短同一小时内缓存的推荐。只在用户点击时重查公开机位。
 const clippedNight = computed(() => Object.values(nightTrip.value?.moonless_windows ?? {})
   .some(slot => Date.parse(slot?.start) < props.start))
-const themes = computed(() => Object.keys(props.forecast?.options ?? {}))
+const themes = computed(() => {
+  const list = Object.keys(props.forecast?.options ?? {})
+  const chosen = props.forecast?.theme
+  return chosen && !list.includes(chosen) ? [chosen,...list] : list
+})
 const theme = computed(() => props.forecast?.theme ?? themes.value.find(key => {
   const period = props.forecast.options[key]
   return period && period.start === props.forecast.best?.start && period.end === props.forecast.best?.end
@@ -64,8 +69,11 @@ const directions = computed(() => [
 ].filter(([, value]) => value))
 const meta = computed(() => props.forecast?.meta)
 const glow = computed(() => props.forecast?.nightlight ?? props.spot.nightlight)
+const surface = computed(() => props.spot.surface_reference)
+const landmark = computed(() => props.spot.target_peak?.reference)
 const nightlight = computed(() => nightlightReference(glow.value))
 const station = computed(() => stationOf(props.spot,props.forecast))
+const regionNote = computed(() => regionWarning(props.spot))
 const fetchedAt = computed(() => Date.parse(meta.value?.fetched_at))
 const expires = computed(() => Date.parse(meta.value?.expires_at))
 const retryAt = computed(() => Date.parse(meta.value?.retry_at))
@@ -195,6 +203,7 @@ watch([() => props.spot, () => props.forecast,
     <div class="meta">
       <p v-if="spot.temporary">临时选点 · 暗夜等级为示意值</p>
       <p v-else>{{ spot.region }} · 暗夜 B{{ spot.bortle }}{{ spot.is_custom ? '（自填）' : '（示意）' }} · {{ spot.themes?.join(' / ') }}</p>
+      <p v-if="regionNote" class="location-warning">{{ regionNote }}</p>
       <p class="station">
         <template v-if="station.basis === 'dem'">地面估高 {{ station.elevation_m }} m<template v-if="!spot.temporary"> · 档案海拔 {{ spot.elevation }} m</template></template>
         <template v-else-if="station.basis === 'custom'">自建机位海拔 {{ station.elevation_m }} m</template>
@@ -205,13 +214,29 @@ watch([() => props.spot, () => props.forecast,
       <p v-if="station.basis === 'dem' && station.needs_check" class="location-warning"><template v-if="Number.isFinite(station.delta_m)">地面估高与档案相差约 {{ Math.round(Math.abs(station.delta_m)) }} 米。</template>日照按地图坐标计算，请核对实际取景位置。</p>
       <SiteReview :key="'site-' + spot.id" :spot="spot" />
       <p class="coordinates">{{ spot.lng.toFixed(6) }}°E　{{ spot.lat.toFixed(6) }}°N</p>
+      <details v-if="surface || landmark || spot.target_peak?.status" :key="'gis-' + spot.id" class="more gis-source">
+        <summary>地表与目标坐标来源</summary>
+        <template v-if="surface">
+          <p><b>机位</b> · 地表高程对照 {{ surface.meters }} m · {{ surface.vertical }}。约 30 米的栅格可能包含建筑和树冠，日照计算仍沿用原地形数据。</p>
+          <a :href="surface.source" target="_blank" rel="noopener noreferrer">{{ surface.product }}</a>
+          <small>{{ surface.attribution }}</small>
+        </template>
+        <template v-if="landmark">
+          <p><b>目标参考点</b> · {{ landmark.label }} · {{ landmark.lng }}°E，{{ landmark.lat }}°N。{{ landmark.note }}。</p>
+          <p v-if="Number.isFinite(landmark.surface_m)">参考点地表 {{ landmark.surface_m }} m · {{ landmark.vertical }}，不能据此确定峰顶或建筑顶部高度。</p>
+          <p>位置待核实，仅供对照，不参与方向线和通视计算。</p>
+          <a :href="landmark.url" target="_blank" rel="noopener noreferrer">{{ landmark.credit }}</a>
+          <a v-if="landmark.credit.includes('OpenStreetMap')" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"> · 数据许可</a>
+        </template>
+        <p v-else-if="spot.target_peak?.status">{{ spot.target_peak.name }} · 位置待核实</p>
+      </details>
       <details v-if="glow" class="more nightlight">
         <summary>卫星夜光 · {{ glow.period }}
           <template v-if="Number.isFinite(glow.radiance)"> · {{ glow.radiance.toFixed(2) }} {{ glow.units }}{{ glow.quality === 'low' ? '（样本少）' : '' }}</template>
           <template v-else> · 暂无有效观测</template>
         </summary>
         <p v-if="glow.nights">VIIRS 在该像元有 {{ glow.nights }} 晚有效观测，取各夜平均辐亮度的中位数。按机位坐标读取原始像元，坐标小数位数不代表实测精度。</p>
-        <p>数值越高，向上发出的光越强。月合成仅供选址参考，不能代表当晚天空亮度或换算为暗夜等级。</p>
+        <p><template v-if="glow.period === '2025-12'">12 月 1–4 日缺档，仅合成 5–31 日的有效观测。</template>数值越高，向上发出的光越强。月合成仅供选址参考，不能代表当晚天空亮度或换算为暗夜等级。</p>
         <a href="https://registry.opendata.aws/wb-light-every-night/" target="_blank" rel="noreferrer">数据来源 · World Bank Light Every Night</a>
       </details>
       <ShootingGuide v-if="!spot.temporary" :key="spot.id" :spot="spot" :ms="ms" :forecast="forecast" />
@@ -356,7 +381,9 @@ watch([() => props.spot, () => props.forecast,
 </template>
 
 <style scoped>
-.nightlight a { color: var(--blue); }
+.nightlight a, .gis-source a { color: var(--blue); }
+.gis-source { overflow-wrap:anywhere }
+.gis-source small { display:block; color:var(--muted); margin-top:4px; line-height:1.45 }
 .theme-options { display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:12px; color:var(--muted); }
 .theme-options button { padding:4px 8px; border:1px solid var(--line); border-radius:6px; }
 .theme-options [aria-pressed=true] { color:var(--gold); border-color:currentColor; }

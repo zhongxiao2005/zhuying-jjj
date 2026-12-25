@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computed, ref } from 'vue'
-import { reviewedTarget, siteReview, accessFor, stationWarning } from '../src/preview/fieldNotes.js'
+import { reviewedTarget, siteReview, accessFor, stationWarning, regionWarning } from '../src/preview/fieldNotes.js'
 
 const origin = {id:9,lng:114.83,lat:39.98}
 const terrain = {
@@ -30,9 +30,24 @@ test('核查疑点、攻略和自填难度有独立依据，未知项不以默�
   assert.deepEqual(accessFor(spot),{difficulty:'轻松',basis:'guide',score:90})
   spot.field_notes.guide.difficulty = '未知'
   assert.deepEqual(accessFor(spot),{difficulty:'未知',basis:'guide',score:null})
+  spot.field_notes.guide.access = null
+  assert.deepEqual(accessFor(spot),{difficulty:'中等',basis:'archive',score:60})
   for (const empty of [null,{}, {difficulty:'constructor'}, {...spot,temporary:true}]) {
     assert.equal(accessFor(empty).score,null)
   }
+})
+
+test('地区冲突保留档案归属与已有站位提示，不替用户重分类', () => {
+  const huangyaguan = Object.freeze({id:20,lng:117.3,lat:40.25,region:'天津'})
+  assert.match(regionWarning(huangyaguan),/档案归入天津.*简化边界图.*北京/)
+  assert.equal(stationWarning(huangyaguan),'地区待核对')
+  assert.equal(stationWarning({...huangyaguan,station:{needs_check:true}}),'核对站位 · 地区待核对')
+  assert.match(regionWarning({id:2,lng:115.78,lat:40.58,region:'北京'}),/档案归入北京.*简化边界图.*河北/)
+  const reviewed = {...site(),region:'北京'}
+  assert.match(regionWarning(reviewed),/地区待核对/)
+  assert.equal(stationWarning(reviewed),'核对站位 · 查通行限制')
+  for (const patch of [{region:'北京'}, {is_custom:true}, {temporary:true}, {lng:null}])
+    assert.equal(regionWarning({...huangyaguan,...patch}),'')
 })
 
 test('站位冲突与目标冲突分别呈现，不向已核实目标传入候选峰', () => {

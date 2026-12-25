@@ -1,4 +1,5 @@
 import regions from './preview/regions.json' with { type: 'json' }
+import daily from './preview/daily.json' with { type: 'json' }
 import { endpoint } from './directions.js'
 import { request } from './api.js'
 
@@ -77,11 +78,6 @@ export function initRegionalLayers(map) {
   }, 'image')
 
   map.addSource('zones', { type: 'geojson', data: collection(zones) })
-  const controller = new AbortController()
-  map.once('remove', () => controller.abort())
-  request('/zones', { signal: controller.signal }).then(data => {
-    if (data.features.length && !controller.signal.aborted) map.getSource('zones').setData(data)
-  }).catch(() => { /* 未连上服务时保留内置示意区 */ })
   map.addLayer({
     id: 'zones', type: 'fill', source: 'zones', layout: { visibility: 'none' },
     paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.24 },
@@ -99,9 +95,16 @@ export function initRegionalLayers(map) {
   map.addSource('aim', { type:'geojson', data:collection([]) })
   map.addSource('sky-directions', { type: 'geojson', data: collection([]) })
   for (const below of [false, true]) {
+    const id = below ? 'sky-below' : 'sky-above'
+    const ray = { type:'line', source:'sky-directions', filter:['==',['get','below'],below] }
+    // 浅色路网给方位线描边。虚线长度按线宽计，描边和内线保持相同节距。
     map.addLayer({
-      id: below ? 'sky-below' : 'sky-above', type: 'line', source: 'sky-directions',
-      filter: ['==', ['get','below'], below],
+      ...ray, id:id+'-halo', layout:{visibility:'none'},
+      paint:{'line-color':'#334353','line-width':4.8,'line-opacity':0.78,
+        ...(below ? {'line-dasharray':[1.5,1]} : {})},
+    })
+    map.addLayer({
+      ...ray, id,
       paint: { 'line-color': ['get','color'], 'line-width': 2.4,
         ...(below ? { 'line-dasharray': [3, 2], 'line-opacity': 0.8 } : {}) },
     })
@@ -130,6 +133,30 @@ export function setLayer(layers, key, enabled) {
   layers[key] = enabled
   if (enabled && key === 'nightlights') layers.zones = false
   if (enabled && key === 'zones') layers.nightlights = false
+  if (enabled && key === 'daily') layers.localOnly = false
+  if (enabled && key === 'localOnly') layers.daily = false
+}
+
+// 建图时只有内置示意区。机位库可用后再同步边界和同一批统计，重连无需重建地图。
+export async function refreshZones(map, signal) {
+  const data = await request('/zones', { signal })
+  if (signal.aborted || !data?.features?.length) return []
+  map.getSource('zones').setData(data)
+  return data.features.map(f => f.properties).filter(z => {
+    const o = z?.observation
+    return o && o.units && /^\d{4}-\d{2}$/.test(o.period) && Number.isInteger(o.cells) && o.cells > 0 &&
+      Number.isInteger(o.usable) && o.usable >= 0 && o.usable <= o.cells &&
+      (o.median === null || Number.isFinite(o.median))
+  })
+}
+
+export async function syncDaily(map, show, signal) {
+  if (map.getLayer('daily')) {
+    map.setLayoutProperty('daily', 'visibility', show ? 'visible' : 'none')
+  } else if (show) {
+    // 位于年度底图上方，保留晕渲、天气、建筑和区域裁剪。解码期间切回二维会取消挂载。
+    await addRaster(map, signal, daily, 'daily', 'relief')
+  }
 }
 
 export async function addNightlights(map, signal) {
@@ -146,29 +173,33 @@ export async function addNightlights(map, signal) {
       !overlay.coordinates.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) {
     throw new Error('夜光图层暂不可用')
   }
-  // 先确认贴图能解码，再注册到地图。断网、旧后端及缺失贴图不触发底图故障切换。
-  const response = await fetch(overlay.url, { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]) })
-  if (!response.ok) throw new Error('夜光图层加载失败')
+  await addRaster(map, signal, overlay, 'nightlights', 'sight', 0.92)
+  return signal.aborted ? null : info
+}
+
+// 先确认贴图能解码，再注册到地图。断网、旧后端及缺失贴图不触发底图故障切换。
+async function addRaster(map, signal, {url, coordinates, width, height}, id, before, opacity = 1) {
+  const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]) })
+  if (!response.ok) throw new Error('影像图层加载失败')
   const image = await createImageBitmap(await response.blob())
   if (signal.aborted) {
     image.close()
-    return null
+    return
   }
   try {
-    map.addSource('nightlights', { type: 'image', coordinates: overlay.coordinates })
-    map.getSource('nightlights').updateImage({ image })
-    // 显示在地形之上和目标视线、日月方向线、行政区遮罩之下。
+    if (width && (image.width !== width || image.height !== height)) throw new Error('影像尺寸异常')
+    map.addSource(id, { type: 'image', coordinates })
+    map.getSource(id).updateImage({ image })
     map.addLayer({
-      id: 'nightlights', type: 'raster', source: 'nightlights',
-      paint: { 'raster-fade-duration': 0, 'raster-opacity': 0.92 },
-    }, 'sight')
+      id, type: 'raster', source: id,
+      paint: { 'raster-fade-duration': 0, 'raster-opacity': opacity },
+    }, before)
   } catch (err) {
-    if (map.getLayer('nightlights')) map.removeLayer('nightlights')
-    if (map.getSource('nightlights')) map.removeSource('nightlights')
+    if (map.getLayer(id)) map.removeLayer(id)
+    if (map.getSource(id)) map.removeSource(id)
     image.close()
     throw err
   }
-  return info
 }
 
 export function sightReason(spot) {
@@ -177,6 +208,8 @@ export function sightReason(spot) {
   const name = target?.name || spot.target
   const label = name ? '「' + name + '」' : '目标'
   if (!target) return name ? label + '暂无可靠坐标。' : '该机位暂无关联目标。'
+  if (target.approximate && target.reference) return label + '为地标参考点，站位与取景方向待核实。'
+  if (target.status === '待核实') return label + '位置待核实，无法确定拍摄方向。'
   const valid = point => Number.isFinite(point.lng) && Math.abs(point.lng) <= 180 &&
     Number.isFinite(point.lat) && Math.abs(point.lat) <= 90
   if (!valid(spot) || !valid(target)) return label + '缺少有效坐标。'

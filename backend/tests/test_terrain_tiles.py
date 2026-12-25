@@ -38,7 +38,7 @@ def test_all_public_centers_agree_with_calibrated_dem_and_do_not_touch_coarse(mo
     tiles._block.cache_clear()
     sample = tiles.detail_sampler(DATA, lambda *args: pytest.fail("中心点无需读取粗层"))
     assert tiles._block.cache_info().misses == 0
-    assert len(SPOTS) == 29
+    assert len(SPOTS) == 31
     for point in SPOTS:
         height, zoom, limits, fallback = sample(point["lng"], point["lat"])
         assert (zoom, limits, fallback) == (14, None, False)
@@ -120,7 +120,7 @@ def test_missing_or_invalid_fine_layer_falls_back_only_within_coverage(tmp_path,
     elif bad != "nodata":
         index.update({
             "keys": {"tiles": {"invalid": []}}, "radius": {"radius_m": 20000},
-            "centers": {"centers": [[0, 0]]*29}, "zoom": {"zoom": 10}, "version": {"version": 2},
+            "centers": {"centers": [[0, 0]]*len(SPOTS)}, "zoom": {"zoom": 10}, "version": {"version": 2},
             "bounds": {"bounds_wsen": [110, 30, 120, 40]},
             "hash": {"tiles": {k: [0, 10, "0"*64] for k in index["tiles"]}},
         }[bad])

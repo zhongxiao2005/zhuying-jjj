@@ -44,8 +44,9 @@ def test_older_version_compatibility(major):
     (["free"], 0), (["ready"], 10), (["unknown"], 1),
     (["legacy", "free"], 11), (["legacy", "ready"], 10),
     (["legacy", "unknown"], 1), (["legacy", "legacy", "ready"], 10),
-    (["legacy", "legacy", "free"], 12), (["legacy", "legacy", "legacy"], 1),
-    (["legacy", "legacy", "unknown"], 1),
+    (["legacy", "legacy", "free"], 12), (["legacy", "legacy", "unknown"], 1),
+    (["legacy"] * 3 + ["free"], 13), (["legacy"] * 3 + ["ready"], 10),
+    (["legacy"] * 3 + ["unknown"], 1), (["legacy"] * 4, 1),
 ])
 def test_only_known_legacy_checks_secondary_and_only_free_port_installs(monkeypatch, statuses, code):
     probe = Mock(side_effect=statuses)
@@ -53,18 +54,38 @@ def test_only_known_legacy_checks_secondary_and_only_free_port_installs(monkeypa
     monkeypatch.setattr(launcher, "probe", probe)
     monkeypatch.setattr(launcher, "dependencies", install)
     assert launcher.check() == code
-    assert probe.call_args_list == [call(8000), call(8001), call(8002)][:len(statuses)]
-    assert install.call_count == int(code in (0, 11, 12))
+    assert probe.call_args_list == [call(8000), call(8001), call(8002), call(8003)][:len(statuses)]
+    assert install.call_count == int(code in (0, 11, 12, 13))
 
 
-def test_wait_tracks_selected_port_and_times_out(monkeypatch):
+@pytest.mark.parametrize("port", [8001, 8003])
+def test_wait_tracks_selected_port_and_times_out(monkeypatch, port):
     probe = Mock(side_effect=["free", "unknown", "ready"])
     monkeypatch.setattr(launcher, "probe", probe)
     monkeypatch.setattr(launcher, "time", Mock(monotonic=Mock(return_value=0)))
-    assert launcher.wait(8001) == 0
-    assert probe.call_args_list == [call(8001)] * 3
+    assert launcher.wait(port) == 0
+    assert probe.call_args_list == [call(port)] * 3
     launcher.time.monotonic.side_effect = [0, 26]
-    assert launcher.wait(8001) == 1
+    assert launcher.wait(port) == 1
+
+
+@pytest.mark.parametrize(("recovering", "ready_at", "expected", "elapsed"), [
+    (False, 32, 1, 25),  # 普通启动不延长等待
+    (True, 0, 0, 0),     # 已就绪立即返回
+    (True, 32, 0, 32),   # 最长退避 30 秒后重启还需 2 秒
+    (True, 50, 1, 45),   # 无法恢复也必须结束
+])
+def test_wait_budget_during_guard_restart(monkeypatch, recovering, ready_at, expected, elapsed):
+    now = 0
+
+    def advance(seconds):
+        nonlocal now
+        now = round(now + seconds, 3)
+
+    monkeypatch.setattr(launcher, "time", Mock(monotonic=lambda: now, sleep=advance))
+    monkeypatch.setattr(launcher, "probe", lambda port: "ready" if now >= ready_at else "free")
+    assert launcher.wait(8002, recovering=recovering) == expected
+    assert now == elapsed
 
 
 @contextmanager
@@ -77,6 +98,9 @@ def local_site():
             seen.append(self.path)
             reply = pages.get(self.path, (404, ""))
             status, body = reply.pop(0) if isinstance(reply, list) else reply
+            if status == 0:  # 新服务刚监听但尚未完成首个请求
+                self.close_connection = True
+                return
             raw = body.encode("utf-8") if isinstance(body, str) else json.dumps(body).encode()
             self.send_response(status)
             if status == 302:
@@ -132,6 +156,11 @@ def test_frontend_wait_verifies_title_and_proxy_without_opening_browser():
         pages["/"] = 200, ((ROOT / "frontend/index.html").read_text(encoding="utf-8")
                             + '<script src="/@vite/client"></script>')
         assert run("check") == 10
+        page = pages["/"]
+        pages["/"] = [(0, ""), page, page]
+        pages["/api/health"] = [(0, ""), (200, CURRENT)]
+        assert run("wait") == 0
+        pages["/"] = page
         for status, body, code in [
             (200, CURRENT, 0), (200, HEALTH, 1), (200, {**CURRENT, "service": "other"}, 1),
             (200, {**CURRENT, "version": f"{launcher.API_MAJOR - 1}.9.9"}, 1),
@@ -155,13 +184,17 @@ def test_frontend_wait_verifies_title_and_proxy_without_opening_browser():
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows 批处理")
-@pytest.mark.parametrize(("backend", "expected_port"), [(0, "8000"), (11, "8001"), (12, "8002"), (10, None), (1, None)])
+@pytest.mark.parametrize(("backend", "expected_port"), [
+    (0, "8000"), (11, "8001"), (12, "8002"), (13, "8003"), (10, None), (1, None),
+])
 @pytest.mark.parametrize("frontend", [0, 10])
 def test_windows_double_click_isolated(tmp_path, backend, frontend, expected_port):
     # 只用临时目录内的替身。把启动外部进程的命令替换为回显，禁止数据库、依赖安装和浏览器。
     work = tmp_path / "模拟 启动"
     work.mkdir()
     (work / "frontend").mkdir()
+    (work / "scripts").mkdir()
+    (work / "scripts/system.cmd").write_bytes((ROOT / "scripts/system.cmd").read_bytes())
     (work / "start-db.bat").write_text("@exit /b 0\n", encoding="ascii")
     for name in ("start.bat", "start-backend.bat", "start-frontend.bat"):
         lines = []
@@ -172,10 +205,10 @@ def test_windows_double_click_isolated(tmp_path, backend, frontend, expected_por
                 line = f"cmd.exe /d /c exit /b {backend}"
             elif line.startswith('"%PY%" backend\\seed.py'):
                 line = "echo MOCK-SEED & cmd.exe /d /c exit /b 0"
-            elif line.startswith('"%PY%" scripts\\backend.py wait'):
-                line = "echo MOCK-WAIT %API_PORT%"
-            elif line.startswith('start "WEBGIS'):
-                line = "echo MOCK-LAUNCH " + line
+            elif line.startswith('"%PY%" scripts\\backend_guard.py start'):
+                line = "echo MOCK-GUARD %API_PORT% & cmd.exe /d /c exit /b 0"
+            elif line.startswith("node.exe ") and line.endswith("frontend-control.cjs start"):
+                line = "echo MOCK-LAUNCH & cmd.exe /d /c exit /b 0"
             elif line.startswith("node.exe "):
                 line = (f"cmd.exe /d /c exit /b {frontend}" if line.endswith("check")
                         else "echo MOCK-PAGE & cmd.exe /d /c exit /b 0")
@@ -190,9 +223,8 @@ def test_windows_double_click_isolated(tmp_path, backend, frontend, expected_por
     assert result.returncode == int(backend == 1), (result.stdout, result.stderr)
     assert "MOCK-PAGE" in result.stdout
     assert ("MOCK-SEED" in result.stdout) == bool(expected_port)
-    assert ("-m uvicorn" in result.stdout) == bool(expected_port)
-    assert ("npm.cmd run dev" in result.stdout) == (frontend == 0)
+    assert ("MOCK-GUARD" in result.stdout) == bool(expected_port)
+    assert ("MOCK-LAUNCH" in result.stdout) == (frontend == 0)
     assert "--open" not in result.stdout
     if expected_port:
-        assert f"--port {expected_port}" in result.stdout
-        assert f"MOCK-WAIT {expected_port}" in result.stdout
+        assert f"MOCK-GUARD {expected_port}" in result.stdout

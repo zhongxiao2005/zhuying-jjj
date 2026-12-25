@@ -31,6 +31,8 @@ async function check(page) {
   await page.route('**/*', async route => {
     const req = route.request()
     const href = req.url()
+    if (req.method() === 'POST' && href === url + 'api/clouds/fy4b/start')
+      return route.fulfill({json:{source:'fy4b',status:'offline',frames:[]}})
     if (reviewed && req.method() === 'POST' && href === url+'api/sightline') {
       assert.deepEqual(req.postDataJSON().target, {lng:peak.lng,lat:peak.lat})
       return route.continue()
@@ -99,7 +101,10 @@ async function check(page) {
   await button('下一张实拍',article).click()
   await seeOriginal()
   assert.match(await article.innerText(),/自选照片 · album-private-b\.jpg/)
-  assert.equal(await article.locator('a').count(),0)
+  // 自选照片没有外部署名和来源，机位自身的外站全景入口仍然保留。
+  assert.equal(await article.locator('a:not(.online-panorama)').count(),0)
+  assert.equal(await article.locator('a.online-panorama').getAttribute('href'),
+    'https://www.skypixel.com/photo360s/c878d5af-c401-4691-8973-fe578794a808')
   await button('下一张实拍',article).click()
   await seeOriginal('/photos/7.jpg')
   await button('上一张实拍',article).click()

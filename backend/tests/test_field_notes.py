@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 
 import pytest
 from PIL import Image
@@ -69,7 +70,34 @@ def test_repository_catalog_only_includes_existing_sites_and_files():
         spot = stations[sid]
         paired = dict(spot, target_peak=peaks.get(spot.get("target_peak_id")))
         expected = row.model_dump(exclude={"target"} if row.target is None else set())
+        # 无指定目标时没有剖面，不能序列化为表示候选目标冲突的显式 null。
+        if sid in (30, 31):
+            assert "terrain" not in row.site_review.model_fields_set
+            expected["site_review"].pop("terrain")
         assert notes.for_spot(paired) == expected
+
+
+def test_online_catalog_and_scenery_guides_do_not_claim_verified_camera_positions():
+    records = notes.index_notes(json.loads(notes.DATA.read_text(encoding="utf-8")))
+    online = {sid: row.online_panorama for sid, row in records.items() if row.online_panorama}
+    assert online.keys() == set(range(1, 27)) | {30, 31}
+    assert len({item.url for item in online.values()}) == 28
+    assert online[19].url.endswith("/vr/101/199/?startscene=scene1012")
+    assert "鸟瞰" in online[19].note
+    scenery = {6, 10, 13, 17, 22, 25}
+    mapped = {30, 31}
+    assert {sid for sid, row in records.items() if row.guide} == scenery | mapped | {1, 2, 9, 16, 18}
+    for sid in scenery | mapped:
+        row = records[sid]
+        assert row.guide.access is None and row.guide.difficulty == "未知"
+        assert row.guide.source_label and row.guide.source.startswith("https://")
+        assert row.target is None and row.panorama is None
+        if sid in mapped:
+            assert row.site_review.status == "待核实"
+            assert not row.photos and row.online_panorama
+            assert any(s.url.startswith("https://www.openstreetmap.org/node/") for s in row.site_review.sources)
+        else:
+            assert row.site_review is None
 
 
 def test_first_batch_reference_photos_and_attribution():
@@ -110,6 +138,18 @@ def test_verified_target_only_enables_exact_station_and_peak(catalog):
         props = spatial.feature(PAIRED | changed)["properties"]
         assert "field_notes" not in props and props["target_peak"]["approximate"] is True
     assert notes.for_spot(SPOT) is None
+
+
+def test_approved_target_has_priority_over_gis_reference(catalog):
+    # 9 号机位已有候选参考点。模拟后来核准了同一目标的另一组精确坐标。
+    peak = dict(PEAK, id=9, name="小五台东台")
+    target = dict(TARGET, **peak)
+    catalog(entry(target=target))
+    spot = dict(PAIRED, name="小五台山", target_peak_id=9, target_peak=dict(peak, elevation=2882))
+    fields = spatial.feature(spot)["properties"]
+    assert fields["field_notes"]["target"] == target
+    assert fields["target_peak"] == dict(peak, elevation=2882, approximate=False)
+    assert fields["surface_reference"]["meters"] != 2882
 
 
 @pytest.mark.parametrize("change", [
@@ -252,9 +292,19 @@ def test_duplicate_attachment_and_invalid_identity_do_not_fall_back_to_first(cat
     assert notes.for_spot(SPOT)["photos"] == []
 
 
-def test_batch_review_preserves_database_geometry_and_all_demo_targets(client):
+def test_batch_review_preserves_database_geometry_and_hides_placeholders(client):
+    from app.db import cursor
+
     originals = {s["id"]: s for s in json.loads((notes.DATA.parent / "spots.json").read_text(encoding="utf-8"))}
     peaks = {p["id"]: p for p in json.loads((notes.DATA.parent / "peaks.json").read_text(encoding="utf-8"))}
+    with cursor() as cur:
+        cur.execute("SELECT id, name, ST_X(geom) AS lng, ST_Y(geom) AS lat, ST_Z(geom) AS z, elevation FROM target_peaks")
+        rows = cur.fetchall()
+    assert len(rows) == len(peaks)
+    for row in rows:
+        original = peaks[row["id"]]
+        assert row["z"] == original["elevation"]
+        assert all(row[k] == original[k] for k in ("name", "lng", "lat", "elevation"))
     features = {f["id"]: f for f in read(client, "spots")["features"]}
     for sid in (9, 1, 2, 16, 18):
         spot = originals[sid]
@@ -262,8 +312,11 @@ def test_batch_review_preserves_database_geometry_and_all_demo_targets(client):
         assert features[sid]["geometry"]["coordinates"] == [spot["lng"], spot["lat"], spot["elevation"]]
         peak = peaks[spot["target_peak_id"]]
         assert props["target_peak"]["approximate"] is True
-        for key in ("id", "name", "lng", "lat", "elevation"):
+        for key in ("id", "name"):
             assert props["target_peak"][key] == peak[key]
+        for key in ("lng", "lat", "elevation"):
+            assert props["target_peak"][key] is None
+        assert props["target_peak"]["reference"]["url"].startswith("https://")
         data = props["field_notes"]
         assert "target" not in data and data["panorama"] is None
         assert data["site_review"]["status"] == ("有冲突" if sid == 2 else "待核实")
@@ -284,6 +337,15 @@ def test_online_reference_does_not_enable_station_panorama(catalog):
     {"url": "https://www.720yun.com/vr/x?next=https://example.org"},
     {"url": "http://www.720yun.com/vr/x"}, {"url": "https://www.720yun.com/t/../a"},
     {"url": "https://www.720yun.com/vr/x#part"}, {"url": "http://localhost/"},
+    {"url": ONLINE["url"] + "\n"}, {"url": " " + ONLINE["url"]},
+    {"url": "https://www.skypixel.com.example.org/photo360s/abc"},
+    {"url": "https://www.skypixel.com/photo360s/abc?url=https://example.org"},
+    {"url": "https://www.skypixel.com/photo360s/../other"},
+    {"url": "https://www.skypixel.com/videos/abc"},
+    {"url": "https://foo.wasee.com/wt/f683ew1y5"},
+    {"url": "https://9kvr.cn/tour/index?id=6781df12e00fd38&next=other"},
+    {"url": "https://www.qkk.cn/vr/101/199/?startscene=scene1012&extra=1"},
+    {"url": "https://www.qkk.cn/vr/101/199/?startscene=other"},
     {"relation": "同站位"}, {"checked": "2025-01-03"},
 ])
 def test_bad_external_reference_isolated(catalog, change):
@@ -294,6 +356,19 @@ def test_bad_external_reference_isolated(catalog, change):
     data = notes.for_spot(SPOT)
     assert data["online_panorama"] is None and data["guide"]["source"] == REF
     assert data["photos"][0]["id"] == PHOTO["id"]
+
+
+def test_replaced_panorama_with_same_timestamp_and_size(catalog):
+    catalog(entry(online_panorama=ONLINE))
+    before = notes.DATA.stat()
+    assert notes.for_spot(SPOT)["online_panorama"]["url"] == ONLINE["url"]
+
+    replacement = ONLINE["url"].replace("test123", "test456")
+    catalog(entry(online_panorama={**ONLINE, "url": replacement}))
+    os.utime(notes.DATA, ns=(before.st_atime_ns, before.st_mtime_ns))
+    after = notes.DATA.stat()
+    assert (after.st_mtime_ns, after.st_size) == (before.st_mtime_ns, before.st_size)
+    assert notes.for_spot(SPOT)["online_panorama"]["url"] == replacement
 
 
 def test_requires_precise_site_in_current_catalog(catalog):

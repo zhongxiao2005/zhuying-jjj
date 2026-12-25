@@ -33,7 +33,7 @@ def test_package_size_integrity_and_coverage():
     assert offset == len(packed)
 
 
-@pytest.mark.parametrize("zoom,radius,count", [(13, 6700, 563), (14, 1900, 254)])
+@pytest.mark.parametrize("zoom,radius,count", [(13, 6700, 599), (14, 1900, 272)])
 def test_detail_package_integrity_and_public_scope(zoom, radius, count):
     index = json.loads((p.DATA / f"terrain-z{zoom}.json").read_text(encoding="utf-8"))
     spots = json.loads((p.DATA.parent / "spots.json").read_text(encoding="utf-8"))

@@ -1,4 +1,5 @@
 import { parseBeijingMinute } from '../time.js'
+import { regionAt } from '../regionalLayers.js'
 
 // 机位被移动后，旧站位的实拍与攻略不能跟着 ID 搬到新坐标。
 // 自建机位和临时点只使用本页自选文件。
@@ -45,7 +46,8 @@ export function accessFor(spot) {
   const notes = reviewedNotes(spot)
   const unknown = {difficulty:'未知',basis:'unknown',score:null}
   if (!spot || spot.temporary || notes?.site_review) return unknown
-  const guide = notes?.guide
+  // 仅取景的攻略没有评定路线，继续沿用原档案。已核查但不确定的路线仍保留“未知”。
+  const guide = notes?.guide?.access === null ? null : notes?.guide
   const difficulty = guide ? guide.difficulty : spot.difficulty
   const basis = guide ? 'guide' : spot.is_custom ? 'custom' : 'archive'
   if (guide && difficulty === '未知') return {...unknown,basis}
@@ -53,21 +55,44 @@ export function accessFor(spot) {
   return score == null ? unknown : {difficulty,basis,score}
 }
 
+// 行政区轮廓已简化，仅提示与机位目录的差异。筛选、统计、导出仍沿用档案归属。
+export function regionWarning(spot) {
+  if (!spot?.region || spot.is_custom || spot.temporary) return ''
+  const sketch = regionAt(spot.lng, spot.lat)
+  return sketch && sketch !== spot.region
+    ? `地区待核对。筛选和统计按档案归入${spot.region}，该坐标在简化边界图上位于${sketch}。`
+    : ''
+}
+
 export function stationWarning(spot) {
   const review = siteReview(spot)
   if (review) return (review.status === '有冲突' ? '站位冲突' : '核对站位') + ' · 查通行限制'
+  if (regionWarning(spot)) return spot.station?.needs_check ? '核对站位 · 地区待核对' : '地区待核对'
   return spot?.station?.needs_check ? '核对站位' : ''
 }
 
-// 外部作品只作景区参考，不参与本地全景、地图标记或附近推荐。
-const panoramaPage = /^https:\/\/www\.720yun\.com\/(?:vr|t)\/[a-zA-Z0-9]+(?:\?scene_id=\d+)?$/
+// 与后端 _OnlinePanorama 一致。只接受公开作品地址，不能由资料指定任意 iframe。
+// 天空之城的分享入口只提供原站链接。其余平台仅按原网址展示，不拼接播放器地址。
+const panoramaSources = [
+  { name:'720云', inline:true, page:/^https:\/\/www\.720yun\.com\/(?:vr|t)\/[a-zA-Z0-9]+(?:\?scene_id=[0-9]+)?$/ },
+  { name:'天空之城', inline:false, page:/^https:\/\/www\.skypixel\.com\/photo360s\/[a-z0-9]+(?:-[a-z0-9]+)*$/ },
+  { name:'蛙色全景', inline:true, page:/^https:\/\/f683ew1y5\.wasee\.com\/wt\/f683ew1y5$/ },
+  { name:'芊云全景', inline:true, page:/^https:\/\/9kvr\.cn\/tour\/index\?id=[0-9a-f]{15}$/ },
+  { name:'去看看', inline:true, page:/^https:\/\/www\.qkk\.cn\/vr\/101\/[0-9]+\/(?:\?startscene=scene[0-9]+)?$/ },
+]
+export function panoramaSource(url) {
+  if (typeof url !== 'string' || /\s/.test(url)) return null
+  return panoramaSources.find(source => source.page.test(url)) ?? null
+}
+
+// 在线作品只作景区参考，不参与本地全景、地图标记或附近推荐。
 export function onlinePanorama(spot) {
   const notes = reviewedNotes(spot)
   const item = notes?.online_panorama
-  if (!item || typeof item.url !== 'string' || /\s/.test(item.url) || !panoramaPage.test(item.url) ||
+  if (!item || !panoramaSource(item.url) ||
       !['同景区','周边参考','位置未知'].includes(item.relation) ||
       ![item.title,item.author,item.note].every(text => typeof text === 'string' && text.trim()) ||
-      typeof item.checked !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.checked) ||
+      !validDay(item.checked) || !validDay(notes.reviewed_on) ||
       item.checked > notes.reviewed_on) return null
   return item
 }

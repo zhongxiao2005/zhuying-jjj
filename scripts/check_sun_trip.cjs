@@ -73,6 +73,26 @@ async function run() {
     assert.equal(details,1)
     assert.deepEqual(errors,[])
     console.log('PASS 可见时段与原推荐互切，从地形详情重新定位，不重复查询或移动时间轴起点')
+    await page.goto(url + '?at=2026-12-22T12:00&start=2026-12-22T02:00&mode=2d',{waitUntil:'domcontentloaded'})
+    await page.getByText(/机位库 ·/).waitFor()
+    await el('.filter-head').click()
+    const pick = async (mode, label, window) => {
+      await page.getByLabel('机位排序').selectOption(mode)
+      const item = rows.filter({hasText:'东灵山'})
+      const score = parseInt(await item.locator('b').innerText(),10)
+      assert.ok(Number.isFinite(score))
+      await item.click()
+      await el('.detail .scores em').filter({hasText:label}).waitFor()
+      assert.equal(await el('.detail .scores strong').innerText(),String(score))
+      assert.match(await el('.detail .best').innerText(),window)
+      assert.equal(await time(),'12:00')
+      return score
+    }
+    const day = await pick('day','日景',/日出最佳窗口/)
+    const night = await pick('night','星空',/星空最佳窗口/)
+    assert.notEqual(day,night)
+    assert.deepEqual(errors,[])
+    console.log('PASS 同机位切换日景与星空榜，详情主分和窗口题材跟榜单一致，时间轴停在原时刻')
   } catch (error) {
     console.error(errors, (await el('body').innerText()).slice(0,1250))
     throw error

@@ -12,7 +12,10 @@ from psycopg2.extensions import make_dsn, parse_dsn
 
 from app.db import cursor
 from app.main import app
-from seed import seed
+from seed import load, seed
+
+
+PUBLIC_IDS = frozenset(spot["id"] for spot in load("data/spots.json"))
 
 
 @pytest.fixture
@@ -40,7 +43,7 @@ def client(monkeypatch):
             cur.execute("SELECT current_schema() AS name")
             assert cur.fetchone()["name"] == schema
         summary = seed()
-        assert summary["custom"] == 0 and summary["builtin"] == 29
+        assert summary["custom"] == 0 and summary["builtin"] == len(PUBLIC_IDS)
         with cursor() as cur:
             cur.execute("""
                 SELECT table_name FROM information_schema.tables
@@ -78,11 +81,11 @@ def test_frontend_cors_allows_only_local_dev_origins():
 
 def test_geojson_targets_and_zone_intersection(client):
     health = read(client, "health")
-    assert health["status"] == "ok" and health["postgis"] and health["spots"] == 29
+    assert health["status"] == "ok" and health["postgis"] and health["spots"] == len(PUBLIC_IDS)
     spots = read(client, "spots")
     assert spots["type"] == "FeatureCollection"
     by_id = {f["id"]: f for f in spots["features"]}
-    assert len(by_id) == health["spots"]
+    assert by_id.keys() == PUBLIC_IDS and len(spots["features"]) == health["spots"]
     layer = read(client, "spots/nightlights")
     assert layer["available"] and layer["overlay"]["available"]
     for entry in by_id.values():
@@ -105,11 +108,29 @@ def test_geojson_targets_and_zone_intersection(client):
     assert mountain["geometry"] == {"type": "Point", "coordinates": [115.5, 39.98, 2303]}
     target = mountain["properties"]["target_peak"]
     assert target["name"] == "东灵山主峰" and target["approximate"]
-    assert [target["lng"], target["lat"]] == [115.54, 40.005]
+    assert target["lng"] is target["lat"] is target["elevation"] is None
+    ref = target["reference"]
+    assert [ref["lng"], ref["lat"], ref["surface_m"]] == [115.4542285, 40.0309099, 2298.8]
+    assert ref["url"].endswith("/node/4239169209")
+    assert mountain["properties"]["surface_reference"]["meters"] == 1158.6
+    assert by_id[4]["properties"]["target_peak"]["status"] == "待核实"
+    assert sum("reference" in (e["properties"]["target_peak"] or {}) for e in by_id.values()) == 19
     assert by_id[12]["properties"]["target_peak"] is None
+    for sid, city in ((30, "唐山"), (31, "廊坊")):
+        props = by_id[sid]["properties"]
+        assert city in props["name"] and props["region"] == "河北" and props["is_custom"] is False
+        assert props["target_peak"] is None
+        assert props["station"]["basis"] == "dem" and props["surface_reference"]["vertical"] == "EGM2008"
+        notes = props["field_notes"]
+        assert notes["site_review"]["status"] == "待核实" and notes["guide"]["source"]
+        assert not any(notes.get(key) for key in ("target", "photos", "panorama"))
+        assert city in notes["online_panorama"]["title"]
 
     zones = read(client, "zones")
     assert zones["type"] == "FeatureCollection" and len(zones["features"]) == 7
+    for zone in zones["features"]:
+        obs = zone["properties"]["observation"]
+        assert obs["period"] == "2025-12" and 0 < obs["usable"] <= obs["cells"]
     central = next(zone for zone in zones["features"] if zone["id"] == 1)
     assert central["geometry"]["type"] == "MultiPolygon"
     assert central["geometry"]["coordinates"][0][0]
@@ -123,6 +144,7 @@ def test_region_theme_bortle_and_viewport_filters(client):
         return [spot["id"] for spot in read(client, "spots", **filters)["features"]]
 
     assert ids(region="天津") == [17, 18, 19, 20]
+    assert {30, 31} <= set(ids(region="河北"))
     assert ids(region="北京", theme="长城") == [4, 29]
     assert ids(region="北京", theme="长城", max_bortle=4) == [4]
     # 西南边界上的点也应命中 ST_Intersects。
@@ -157,11 +179,14 @@ def test_new_spot_survives_reseeding(client):
     assert fields["themes"] == ["水景", "古建", "日出"]
     assert fields["difficulty"] == "中等" and fields["bortle_level"] == 5
     assert fields["target_peak"]["name"] == "故宫紫禁城"
+    assert "surface_reference" not in fields and "reference" not in fields["target_peak"]
+    assert fields["target_peak"]["lng"] is None
     counts = seed()
-    assert (counts["builtin"], counts["custom"]) == (29, 1)
+    assert (counts["builtin"], counts["custom"]) == (len(PUBLIC_IDS), 1)
     saved = read(client, f"spots/{custom['id']}")["properties"]
     assert saved["zones"] and saved["is_custom"] and saved["name"] == fields["name"]
-    assert read(client, "health")["spots"] == 30
+    assert saved["target_peak"] == fields["target_peak"]
+    assert read(client, "health")["spots"] == len(PUBLIC_IDS) + 1
 
 
 def test_reject_invalid_spot_without_writing(client):
@@ -170,7 +195,7 @@ def test_reject_invalid_spot_without_writing(client):
                     {"bortle_level": 10}, {"target_peak_id": 999999}):
         response = client.post("/api/spots", json={**valid, **invalid})
         assert response.status_code == 422 and response.json()["detail"]
-    assert read(client, "health")["spots"] == 29
+    assert read(client, "health")["spots"] == len(PUBLIC_IDS)
 
 
 def test_invalid_get_and_compare(client):
@@ -203,7 +228,7 @@ def test_preview_keeps_coordinates_local_and_window_in_range(client):
     assert len(data["hourly"]) == 48 and len(data["outlook"]) == 13
     for fields in ({"lng": 121.6}, {"online": "true"}, {"name": "个人信息"}):
         assert client.post("/api/spots/preview", json={**point, **fields}).status_code == 422
-    assert read(client, "health")["spots"] == 29
+    assert read(client, "health")["spots"] == len(PUBLIC_IDS)
     with cursor() as cur:
         cur.execute("SELECT count(*) AS n FROM weather_cache")
         assert cur.fetchone()["n"] == 0
@@ -276,7 +301,7 @@ def test_geodesic_target_is_local_and_read_only(client):
         assert measure(invalid).status_code == 422
     assert measure(target, target_height_m=-1).status_code == 422
     assert measure(target, target_height_m=1001).status_code == 422
-    assert read(client, "health")["spots"] == 29
+    assert read(client, "health")["spots"] == len(PUBLIC_IDS)
 
 
 def test_local_ground(client, monkeypatch):

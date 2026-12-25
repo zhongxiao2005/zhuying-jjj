@@ -4,8 +4,10 @@ import { Play, Pause, Sunrise, Sunset, MoonStar, RotateCcw } from '@lucide/vue'
 import { beijing, bestWindow, clock, currentMinute, dateLabel, datePlan, firstDate, lastDate,
   hour, minute, day, sunAt, windows } from '../time.js'
 import { timelineEnd } from '../planLink.js'
+import { playTimeline } from '../timelinePlayback.js'
 
 const ms = defineModel({ type: Number, required: true })
+const emit = defineEmits(['now'])
 const start = defineModel('start', { type: Number, required: true })
 const props = defineProps({ spot: Object, forecast: Object, initialTime: Number, showDemo: Boolean })
 const selectedDate = computed(() => beijing(ms.value).slice(0, 10))
@@ -16,7 +18,10 @@ const full = computed(() => span.value === 48 * hour)
 const limitLabel = '时间轴截至 ' + lastDate + ' 23:59'
 const fraction = duration => 100 * duration / Math.max(minute, span.value) + '%'
 const position = t => fraction(t - start.value)
-const presets = computed(() => windows(props.spot, start.value, props.forecast))
+const presets = computed(() => windows(props.spot, ms.value, props.forecast))
+function shortcutTitle(t) {
+  return t > end.value ? '当前时间轴内没有下一次时段' : '跳至 ' + dateLabel(t) + ' ' + clock(t)
+}
 const best = computed(() => {
   const valid = ['cache', 'open-meteo'].includes(props.forecast?.source) && !props.forecast.fallback
   if (!valid && !(props.showDemo && sample.value)) return null
@@ -35,9 +40,13 @@ const events = computed(() => [0, 1, 2].flatMap(offset => {
 
 const playing = ref(false)
 const following = ref(!Number.isFinite(props.initialTime))
-let timer, tick
+let cancelPlayback, tick
+function stopFrames() {
+  cancelPlayback?.()
+  cancelPlayback = undefined
+}
 function pause() {
-  clearInterval(timer)
+  stopFrames()
   playing.value = false
 }
 // 手动取景和播放期间冻结起点，避免后台回到前台时改动摄影师选定的时刻。
@@ -51,7 +60,15 @@ function followNow() {
 }
 function resumeClock() {
   clearTimeout(tick)
-  if (following.value && !document.hidden) followNow()
+  stopFrames()
+  if (document.hidden) return
+  if (following.value) return followNow()
+  // 切回页面从新帧重新计时，后台经过的时间不计入播放。
+  if (playing.value) cancelPlayback = playTimeline(steps => {
+    const next = Math.min(ms.value + steps * minute, end.value)
+    ms.value = next
+    if (next >= end.value) pause()
+  })
 }
 function stopFollowing() {
   clearTimeout(tick)
@@ -75,11 +92,7 @@ function play() {
   stopFollowing()
   if (ms.value >= end.value) ms.value = start.value
   playing.value = true
-  timer = setInterval(() => {
-    const next = Math.min(ms.value + 10 * minute, end.value)
-    ms.value = next
-    if (next >= end.value) pause()
-  }, 180)
+  resumeClock()
 }
 function restore(anchor, time) {
   stopFollowing()
@@ -87,7 +100,7 @@ function restore(anchor, time) {
   start.value = anchor
   ms.value = time
 }
-defineExpose({ pause, seek, restore })
+defineExpose({ pause, seek, restore, followNow, following })
 onMounted(() => {
   if (following.value) followNow()
   document.addEventListener('visibilitychange', resumeClock)
@@ -114,10 +127,10 @@ onBeforeUnmount(() => {
         {{ showDemo ? '天气示例' : '仅天文规划' }}
       </small></span>
       <div class="shortcuts">
-        <button @click="followNow" :aria-pressed="following" title="跟随当前北京时间，按分钟更新"><RotateCcw />现在</button>
-        <button :disabled="presets.morning > end" @click="seek(presets.morning)"><Sunrise />日出黄金</button>
-        <button :disabled="presets.evening > end" @click="seek(presets.evening)"><Sunset />日落蓝调</button>
-        <button :disabled="presets.night > end" @click="seek(presets.night)"><MoonStar />深夜星空</button>
+        <button @click="followNow(); emit('now')" :aria-pressed="following" title="跟随当前北京时间，按分钟更新"><RotateCcw />现在</button>
+        <button :title="shortcutTitle(presets.morning)" :disabled="presets.morning > end" @click="seek(presets.morning)"><Sunrise />日出黄金</button>
+        <button :title="shortcutTitle(presets.evening)" :disabled="presets.evening > end" @click="seek(presets.evening)"><Sunset />日落蓝调</button>
+        <button :title="shortcutTitle(presets.night)" :disabled="presets.night > end" @click="seek(presets.night)"><MoonStar />深夜星空</button>
       </div>
     </div>
     <div class="time-track">

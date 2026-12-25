@@ -12,7 +12,7 @@ import re
 import stat
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, model_validator
 
 from .planning_time import BEIJING
 from .profiles import MARGIN
@@ -100,7 +100,8 @@ class _Guide(_Record):
     lens: _Text
     exposure: _Text
     difficulty: Literal["轻松", "中等", "硬核", "未知"]
-    access: _Text
+    # 仅有景观取景资料时显式传 null，不能据此评定站位通行条件。
+    access: _Text | None
     precautions: _Text
     source: _URL
     source_label: _Text | None = None
@@ -110,6 +111,8 @@ class _Guide(_Record):
 
     @model_validator(mode="after")
     def distinct_sources(self):
+        if self.access is None and self.difficulty != "未知":
+            raise ValueError("没有通行资料时不能给出抵达难度")
         links = [self.source, *(s.url for s in self.additional_sources)]
         if len(set(links)) != len(links):
             raise ValueError("同一篇攻略的来源不能重复")
@@ -147,10 +150,23 @@ class _Panorama(_Media):
     heading: None = None
 
 
+# 与前端使用相同的作品页范围。只接受已核对的平台、路径和场景参数。
+_PANORAMA_PAGE = (
+    r"^https://(?:"
+    r"www\.720yun\.com/(?:vr|t)/[a-zA-Z0-9]+(?:\?scene_id=[0-9]+)?"
+    r"|www\.skypixel\.com/photo360s/[a-z0-9]+(?:-[a-z0-9]+)*"
+    r"|f683ew1y5\.wasee\.com/wt/f683ew1y5"
+    r"|9kvr\.cn/tour/index\?id=[0-9a-f]{15}"
+    r"|www\.qkk\.cn/vr/101/[0-9]+/(?:\?startscene=scene[0-9]+)?"
+    r")$"
+)
+
+
 class _OnlinePanorama(_Record):
-    """公开作品页只能作景区参考，不含可供站内渲染的全景原片。"""
+    """第三方作品仅作景区参考，保留原站地址，不登记为同站位全景。"""
     title: _Text
-    url: Annotated[_URL, Field(pattern=r"^https://www\.720yun\.com/(?:vr|t)/[a-zA-Z0-9]+(?:\?scene_id=[0-9]+)?$")]
+    url: Annotated[str, StringConstraints(strip_whitespace=False, max_length=4000, pattern=_PANORAMA_PAGE),
+                   AfterValidator(_link)]
     author: _Text
     relation: Literal["同景区", "周边参考", "位置未知"]
     checked: _Date
@@ -300,10 +316,11 @@ def index_notes(rows, *, strict=True):
     return entries
 
 
+# 快速覆写或保留时间戳的替换可能连文件大小也相同。按目录原文复用解析和校验结果。
 @lru_cache(maxsize=2)
-def _read(path, stamp):
+def _read(content: bytes):
     try:
-        return index_notes(json.loads(path.read_text(encoding="utf-8")), strict=False)
+        return index_notes(json.loads(content.decode("utf-8")), strict=False)
     except (OSError, ValueError, RecursionError):
         LOG.warning("实景与攻略目录读取失败，保留原有机位信息")
         return {}
@@ -328,7 +345,7 @@ def for_spot(spot: dict) -> dict | None:
     if type(sid) is not int or not 0 < sid < 1000 or spot.get("is_custom") or spot.get("temporary"):
         return None
     try:
-        entry = _read(DATA, DATA.stat().st_mtime_ns).get(sid)
+        entry = _read(DATA.read_bytes()).get(sid)
     except OSError:
         return None
     if entry is None or (entry.lng, entry.lat) != (spot.get("lng"), spot.get("lat")):

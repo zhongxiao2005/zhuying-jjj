@@ -16,6 +16,8 @@ async function run() {
   await page.route('**/*',route=>{
     const req = route.request()
     if (!req.url().startsWith(url)) return route.abort()
+    if (req.method() === 'POST' && req.url() === url + 'api/clouds/fy4b/start')
+      return route.fulfill({json:{source:'fy4b',status:'offline',frames:[]}})
     if (req.method() !== 'GET' && !['/api/target-windows','/api/sightline'].includes(new URL(req.url()).pathname)) {
       errors.push('unexpected write');return route.abort()
     }
@@ -86,15 +88,18 @@ async function run() {
     const first = el('.future-result').first()
     await first.waitFor()
     assert.match(await first.innerText(),/山脊/)
+    assert.doesNotMatch(await first.innerText(),/月心|高度角差/)
     await page.getByLabel('对齐天体').selectOption('moon')
     await first.waitFor({state:'detached'})
     await button('查询对齐日期').click()
     await first.waitFor()
     assert.match(await first.innerText(),/2027-01-03.*跳至 04:09/s)
     assert.match(await first.innerText(),/山脊遮挡/)
+    assert.ok((await first.innerText()).includes('月心 3.518° · 山脊 4.181° · 高度角差 −0.663°'))
     const clear = el('.future-alignment input[type=checkbox]')
     await clear.check()
     assert.match(await first.innerText(),/高于山脊.*跳至 04:13/s)
+    assert.ok((await first.innerText()).includes('月心 4.126° · 山脊 4.092° · 高度角差 +0.034°'))
     await clear.uncheck()
     await first.click()
     await page.waitForURL(u=>u.searchParams.get('at')==='2027-01-03T04:09')
@@ -110,6 +115,17 @@ async function run() {
     await button('400 毫米').click()
     await frame.getByText(/水平 2.29°/).waitFor()
     await el('.map-status').filter({hasText:'镜头水平视角 2.29°'}).waitFor()
+    const moon = frame.locator('p').filter({hasText:'月亮'})
+    await moon.filter({hasText:/框内.*可能受山脊遮挡/}).waitFor()
+    await clear.check()
+    await first.click()
+    await page.waitForURL(u=>u.searchParams.get('at')==='2027-01-03T04:13')
+    await moon.filter({hasText:/画外 · 右方.*高于山脊/}).waitFor()
+    await clear.uncheck()
+    await first.click()
+    await page.waitForURL(u=>u.searchParams.get('at')==='2027-01-03T04:09')
+    await moon.filter({hasText:/框内.*可能受山脊遮挡/}).waitFor()
+    console.log('PASS 答辩取景复核，04:09 月心在框内且被山脊挡住，04:13 高于山脊但在竖幅右侧画外')
     await el('.framing summary').click()
     await el('.map-status').filter({hasText:'镜头水平视角'}).waitFor({state:'hidden'})
     await book()
@@ -126,6 +142,17 @@ async function run() {
     assert.equal(await el('.viewfinder').count(),1)
     console.log('PASS 35 mm 全画幅切换至 400 mm APS-C 竖构图，地图扇形随收起清除，刷新恢复视角')
     await book()
+    // 只捕获本次离屏 PNG 的实际绘制文字，避免只检查文件大小而漏掉通行告警。
+    await page.evaluate(()=>{
+      const ctx = CanvasRenderingContext2D.prototype
+      const original = ctx.fillText
+      const lines = []
+      ctx.fillText = function(text,...args) {
+        if (this.canvas.width === 1080 && !this.canvas.isConnected) lines.push(text)
+        return original.call(this,text,...args)
+      }
+      window.finishPlanCardCheck = () => { ctx.fillText = original; return lines.join('') }
+    })
     const pending = page.waitForEvent('download')
     await button('导出拍摄卡').click()
     const download = await pending
@@ -134,8 +161,12 @@ async function run() {
     assert.ok(png.length > 10000 && png.readUInt32BE(0) === 0x89504e47)
     assert.equal(png.readUInt32BE(16),1080)
     assert.ok(png.readUInt32BE(20)>800)
+    const cardText = await page.evaluate(()=>window.finishPlanCardCheck())
+    assert.match(cardText,/2026-12-22 查证.*东灵山封禁.*未核实恢复开放/)
+    assert.match(cardText,/仅供天文规划/)
+    assert.doesNotMatch(cardText,/示例天气|竖拍月亮|115\.52/)
     if (process.env.CHECK_CARD_PNG) await download.saveAs(process.env.CHECK_CARD_PNG)
-    console.log('PASS 下载 1080 像素宽 PNG，按北京时间命名，不含站位和目标名称')
+    console.log('PASS 按北京时间命名的 1080 像素宽 PNG 保留通行限制和查证日期，纯天文模式不标为示例天气')
     await button('关闭计划').click()
     await page.clock.install({time:new Date('2027-12-31T15:59:05Z')})
     await page.goto(url+'?spot=1&mode=2d',{waitUntil:'domcontentloaded'})
@@ -151,6 +182,30 @@ async function run() {
     assert.match(snapshot.title,/2027-12-31 23:59$/)
     console.log('PASS 现在模式打开计划后跨年，默认标题、时刻与保存起点保持一致')
     await button('关闭计划').click()
+    await button('现在').click()
+    await page.waitForURL(u => !u.searchParams.has('at') && !u.searchParams.has('start'))
+    await page.reload({waitUntil:'domcontentloaded'})
+    await el('.detail .site-review').waitFor()
+    const slider = el('.time-track input')
+    assert.equal(await button('现在').getAttribute('aria-pressed'),'true')
+    await page.clock.fastForward(60000)
+    assert.equal(await slider.inputValue(),String(Date.parse('2028-01-01T00:01+08:00')))
+    await slider.evaluate(input => {
+      input.value = Date.parse('2028-01-02T21:30+08:00')
+      input.dispatchEvent(new Event('input',{bubbles:true}))
+    })
+    assert.ok(await button('深夜星空').isDisabled(),'时间轴结束后才出现的窗口不应倒跳')
+    await slider.evaluate(input => {
+      input.value = Date.parse('2028-01-01T21:30+08:00')
+      input.dispatchEvent(new Event('input',{bubbles:true}))
+    })
+    await button('深夜星空').click()
+    await page.waitForURL(u => u.searchParams.get('at') === '2028-01-02T02:00')
+    await page.reload({waitUntil:'domcontentloaded'})
+    await el('.detail .site-review').waitFor()
+    assert.equal(await button('现在').getAttribute('aria-pressed'),'false')
+    assert.equal(await slider.inputValue(),String(Date.parse('2028-01-02T02:00+08:00')))
+    console.log('PASS 实时页刷新仍随动，跨日快捷键只向后找，固定时刻刷新原样保留')
     for (const width of [1151,1021,921,741,390,320]) {
       await page.setViewportSize({width,height:820})
       const controls = await page.evaluate(()=>{

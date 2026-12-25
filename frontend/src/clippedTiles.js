@@ -2,12 +2,13 @@ import { addProtocol } from 'maplibre-gl'
 import { tileCoverage } from './tileCoverage.js'
 
 const arcgis = 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/'
-const eox = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/'
+const eox = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/'
+export const eoxCredit = '<a href="https://cloudless.eox.at/">EOxCloudless</a> by <a href="https://maps.eox.at/">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2025) · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>'
 let pack
 
 // 这个小包只读取一次，所有缩放级别共享。无需预先解码每一个机位的照片。
 async function loadPack() {
-  const r = await fetch('/terrain/eox-2020.bin', { signal: AbortSignal.timeout(5000) })
+  const r = await fetch('/terrain/eox-2025.bin', { signal: AbortSignal.timeout(5000) })
   if (!r.ok) throw Error('本地卫星底图不可用')
   const data = await r.arrayBuffer()
   const length = new DataView(data).getUint32(0, true)

@@ -11,16 +11,18 @@ import { feature, collection } from './layers.js'
 import { xy } from './nearby.js'
 import { labStyle } from './base.js'
 import SpatialToolbox from '../components/spatial/SpatialToolbox.vue'
+import api from '../../../api-version.json' with {type:'json'}
 
 setWorkerUrl(workerUrl)
 const host = ref(null)
 const map = shallowRef(null)
 const catalog = shallowRef(spots)
 const selected = ref(spots[0].id)
-const current = computed(() => catalog.value.find(s => s.id === selected.value))
 const defaults = {region:'全部', themes:[], text:'', bortle:9, hideUncertain:false, media:''}
 const filters = ref({...defaults})
 const visible = computed(() => catalog.value.filter(s => matches(s,filters.value)))
+// 筛选隐藏当前选择时，工具箱按全量目录保留原检索中心，仍可调整半径。
+const current = computed(() => visible.value.find(s => s.id === selected.value) ?? null)
 const themes = computed(() => [...new Set(catalog.value.flatMap(s => s.themes))])
 const compared = ref([])
 const busy = ref(false)
@@ -46,7 +48,7 @@ function compare(spot) {
   if (!spot || spot.temporary) return
   const ids = compared.value
   if (ids.includes(spot.id)) compared.value = ids.filter(id => id !== spot.id)
-  else if (ids.length < 3) ids.push(spot.id)
+  else if (ids.length < 3 && visible.value.some(s => s.id === spot.id)) ids.push(spot.id)
 }
 function overview() {
   map.value.fitBounds([[113.35,36],[119.95,42.7]], {padding:26,duration:300})
@@ -74,7 +76,7 @@ onMounted(() => {
 watchEffect(() => {
   if (!map.value) return
   map.value.getSource('stations').setData(collection(visible.value.map(s => feature('Point',xy(s),{id:s.id}))))
-  if (current.value && visible.value.includes(current.value)) {
+  if (current.value) {
     marker.getElement().textContent = current.value.name
     marker.setLngLat(xy(current.value)).addTo(map.value)
   } else marker.remove()
@@ -87,7 +89,7 @@ onUnmounted(() => instance?.remove())
   <main class="lab">
     <header>
       <Aperture :size="26" color="#72eed2"/><strong>逐影京津冀</strong>
-      <span class="ver">空间分析 · V38</span>
+      <span class="ver">空间分析 · V{{api.major}}</span>
       <small>{{status}} · {{visible.length}} / {{catalog.length}}</small>
       <button v-if="status === '离线示例'" @click="refresh">重试</button>
       <button @click="menu=!menu"><SlidersHorizontal :size="15"/>筛选{{filters.themes.length || ''}}</button>
@@ -103,13 +105,13 @@ onUnmounted(() => instance?.remove())
       <div ref="host" class="map"></div>
       <div class="dock">
         <MapPin :size="16"/>
-        <select aria-label="当前机位" :value="selected" :disabled="busy"
+        <select aria-label="当前机位" :value="current?.id ?? ''" :disabled="busy"
           @change="select(visible.find(s=>s.id===Number($event.target.value)))">
-          <option v-if="!visible.includes(current)" :value="selected">请选择可见机位</option>
+          <option v-if="!current" value="" disabled>请选择可见机位</option>
           <option v-for="s in visible" :key="s.id" :value="s.id">#{{s.id}} {{s.name}}</option>
         </select>
-        <button :disabled="current?.temporary || (compared.length>=3 && !compared.includes(selected))" @click="compare(current)">
-          {{compared.includes(selected)?'移除':'对比'}} {{compared.length}}/3</button>
+        <button :disabled="!current || current.temporary || (compared.length>=3 && !compared.includes(selected))" @click="compare(current)">
+          {{current && compared.includes(selected)?'移除':'对比'}} {{compared.length}}/3</button>
         <button v-if="map" aria-label="全域" @click="overview"><Scan :size="16"/></button>
       </div>
       <div v-if="compared.length" class="compare"><button v-for="s in catalog.filter(s=>compared.includes(s.id))"
@@ -117,7 +119,7 @@ onUnmounted(() => instance?.remove())
       <div v-if="error" class="error">{{error}}</div>
       <div class="legend"><i/>可见 <i/>命中 <i/>中心 / 顶点　·　WGS84</div>
     </section>
-    <SpatialToolbox v-if="map" :map="map" :spots="visible" :selected-spot="current"
+    <SpatialToolbox v-if="map" :map="map" :spots="visible" :selected-spot="current" :catalog-revision="catalog"
       :offline="status!=='本机数据库'" :compared-ids="compared" @select="select" @toggle-compare="compare" @busy="busy=$event"/>
     <aside v-else>正在加载地图…</aside>
   </main>

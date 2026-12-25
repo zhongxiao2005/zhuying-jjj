@@ -12,12 +12,12 @@ import struct
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data/nightlights"
-NAME = "viirs-202510"
+NAME = "viirs-202512"
 MANIFEST = DATA / f"{NAME}.json"
 RASTER = DATA / f"{NAME}.bin.gz"
 IMAGE = ROOT / f"frontend/public/nightlights/{NAME}.png"
 # 校验元数据本身，防止损坏的范围或像素尺寸导致位置错配。文本按 LF 校验。
-MANIFEST_SHA256 = "7de6f346f724ea23b831ba518582dbdd15615708d7a4690349c26a7af83d04bb"
+MANIFEST_SHA256 = "fa484dfe834956b4fe739cdd24a1a74a1b8a8b811284bf13a4738df344c5ba98"
 LOG = logging.getLogger(__name__)
 
 
@@ -73,8 +73,8 @@ def metadata():
     result = deepcopy(info)
     result["available"] = True
     result["period_reason"] = (
-        "用有完整 31 日轨道清单的 2025 年 10 月作固定参考，"
-        "其中 20 夜在京津冀有合格像元。不同地点的有效观测夜数不同。"
+        "北京时间 2025 年 12 月 1–4 日缺轨道清单，使用 5–31 日数据，"
+        "其中 18 夜在京津冀有合格像元。不同地点的有效观测夜数不同。"
     )
     result["low_sample_threshold"] = 3
     ready = _image_ready(_stamp(IMAGE), info["sha256"][IMAGE.name])

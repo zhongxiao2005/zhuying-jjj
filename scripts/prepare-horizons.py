@@ -27,7 +27,7 @@ PREFIX = "/elevation-tiles-prod/terrarium/"
 LIMIT = 220_000_000
 TILE_LIMIT = 350_000
 # 机位清单变化后须人工复核坐标均公开，再更新指纹。
-PUBLIC_SHA256 = "3644d76e80d79bf3cea0a1511dd0f2c8b73659013bba6f8d907b4294134cab17"
+PUBLIC_SHA256 = "f3ec04c968c576ab32e0a78729f188b0e62da7e4bff390f7c9a25b0053dd6425"
 R = 6_371_008.8
 EYE = 1.65
 STEP = 0.5

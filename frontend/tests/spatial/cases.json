@@ -1,7 +1,7 @@
 {
   "schema": "zhuying.spatial.v1",
-  "baseline": "V38",
-  "scope": "仅 29 个内置机位。坐标 WGS84 [经度, 纬度]。未写明筛选时为全部。",
+  "baseline": "V53",
+  "scope": "仅 31 个内置机位。坐标 WGS84 [经度, 纬度]。未写明筛选时为全部。",
   "sphere_radius_m": 6371000,
   "tolerance": {
     "distance_m": 0.1,
@@ -259,10 +259,10 @@
         "scope": "all_builtin"
       },
       "expected": {
-        "count": 29,
+        "count": 31,
         "region": {
           "北京": 10,
-          "河北": 15,
+          "河北": 17,
           "天津": 4
         },
         "themes": {
@@ -271,30 +271,30 @@
           "星空": 8,
           "长城": 4,
           "峡谷": 3,
-          "蓝调": 8,
-          "都市": 5,
-          "日落": 8,
+          "蓝调": 9,
+          "都市": 6,
+          "日落": 9,
           "雪山": 1,
           "森林": 1,
           "草原": 1,
           "海景": 3,
-          "水景": 4,
+          "水景": 5,
           "山景": 5,
-          "古建": 7,
+          "古建": 8,
           "园林": 1
         },
-        "bortle_B1_to_B9": [0, 3, 4, 9, 4, 2, 1, 2, 4],
+        "bortle_B1_to_B9": [0, 3, 4, 9, 4, 2, 1, 4, 4],
         "elevation_m": {
           "min": 5,
           "max": 2882,
-          "mean": 721.86,
+          "mean": 676.39,
           "missing": 0
         },
         "api_catalog": {
           "photo": 26,
           "panorama": 3,
-          "online_panorama": 5,
-          "covered_unique": 29
+          "online_panorama": 28,
+          "covered_unique": 31
         },
         "offline_demo": {
           "photo": 26,
@@ -303,7 +303,7 @@
           "covered_unique": 29
         },
         "export_enabled": true,
-        "online_panorama_ids": [1, 2, 9, 16, 18]
+        "online_panorama_ids": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 30, 31]
       }
     },
     {
@@ -334,7 +334,7 @@
         "api_catalog": {
           "photo": 2,
           "panorama": 2,
-          "online_panorama": 0,
+          "online_panorama": 2,
           "covered_unique": 4
         },
         "offline_demo": {
@@ -344,6 +344,7 @@
           "covered_unique": 4
         },
         "export_enabled": true,
+        "online_panorama_ids": [6, 7],
         "csv_ids": [6, 7, 27, 28],
         "geojson_ids": [6, 7, 27, 28],
         "point_7": [116.462, 39.909]
@@ -377,6 +378,7 @@
           "online_panorama": null,
           "covered_unique": 0
         },
+        "online_panorama_ids": [],
         "export_enabled": false
       }
     }

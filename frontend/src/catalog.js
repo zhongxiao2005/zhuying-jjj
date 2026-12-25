@@ -20,6 +20,23 @@ export function tripKind(mode, visible = false, moonless = 0) {
   return { ...kind, visible: true, label: kind.label + ' · 地形可见' }
 }
 
+// 当前日景/星空榜只切换评分口径，不跳到出行榜的中点。机位可能同时有日出、日落和星空窗口。
+export function forecastForTheme(data, theme) {
+  if (!data || !theme) return data
+  const options = data.options ?? {}
+  if (Object.hasOwn(options,theme)) return { ...data, best:options[theme], theme }
+  if (theme === '日景') {
+    // 对齐后端的排序：分数高优先，同分优先较长、较早的时段。
+    const length = w => Date.parse(w.end) - Date.parse(w.start)
+    const daylight = Object.entries(options)
+      .filter(([key,slot]) => key !== '星空' && Number.isFinite(slot?.score))
+      .sort(([,a],[,b]) => b.score-a.score || length(b)-length(a) || Date.parse(a.start)-Date.parse(b.start))
+    if (daylight.length) return { ...data, theme:daylight[0][0], best:daylight[0][1] }
+  }
+  // 无对应题材时保留正确的整点主分，不用另一种题材的窗口填空。
+  return { ...data, theme, best:theme === '星空' ? data.trips?.night ?? null : null }
+}
+
 // 新接口用 null 明确表示没有可见时段。旧接口缺少该字段，不能将它误读成山体遮挡。
 export function visibleWindowHint(report, mode) {
   if (mode !== 'sunrise' && mode !== 'sunset') return ''

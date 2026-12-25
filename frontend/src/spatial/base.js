@@ -1,5 +1,5 @@
 import regions from '../preview/regions.json' with { type:'json' }
-import '../clippedTiles.js'
+import { eoxCredit } from '../clippedTiles.js'
 import { feature, collection } from './layers.js'
 
 export function labStyle() {
@@ -11,7 +11,7 @@ export function labStyle() {
     sources:{
       terrain:{ type:'raster', tileSize:256, bounds:[113.4,36,119.95,42.7], maxzoom:12,
         tiles:['jjj://local/{z}/{x}/{y}'],
-        attribution:'<a href="https://cloudless.eox.at/">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2020) · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>' },
+        attribution:eoxCredit },
       borders:{ ...geo(regions), attribution:'省界示意 © DataV GeoAtlas' },
       mask:geo(feature('Polygon',[world,...holes])),
       stations:geo(collection([])),
