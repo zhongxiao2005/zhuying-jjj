@@ -9,8 +9,8 @@ const hour = 3600_000
 function fixture(source) {
   const now = Math.floor(Date.now()/hour)*hour
   const first = Math.floor(now/(3*hour))*3*hour
-  // 中心点落在京津冀内。当前低云为零、红外较弱，另设有信号的前后时次检查跳转。
-  const sample = {width:3,height:3,bounds:[112,35,121,44]}
+  // 中心点落在北京内。当前低云为零、红外较弱，另设有信号的前后时次检查跳转。
+  const sample = {width:3,height:3,bounds:[112,36,121,44]}
   const frames = source === 'forecast'
     ? Array.from({length:18},(_,i)=>({...sample,run:first-6*hour,t:first+i*3*hour,
         total:[64,75,64,50,70,50,75,90,64],low:i < 2 ? Array(9).fill(0) : [10,15,30,20,55,10,15,30,10],
@@ -111,7 +111,9 @@ async function run() {
     await ready('预报')
     await click('低云')
     await readings.first().waitFor({state:'attached'})
-    assert.equal(await readings.count(),13)
+    assert.deepEqual(await readings.allTextContents(),[
+      '北京','门头沟','房山','通州','顺义','昌平','大兴','怀柔','平谷','密云','延庆',
+    ])
     await page.mouse.move(690,340)
     await probe.filter({hasText:/低云 \d+%/}).waitFor()
     if (!live) {
@@ -178,7 +180,7 @@ async function run() {
     await ready('预报')
     await snapshot('phone')
     await page.locator('.filter-head').click()
-    await page.getByLabel('选择机位',{exact:true}).selectOption('2')
+    await page.getByLabel('选择机位',{exact:true}).selectOption('3')
     await page.locator('.detail').waitFor()
     assert.equal(await page.getByRole('button',{name:'天气云图'}).getAttribute('aria-expanded'),'false')
     const box = await panel.boundingBox()

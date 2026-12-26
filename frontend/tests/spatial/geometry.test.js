@@ -39,7 +39,7 @@ test('跨市三角形经墨卡托投影并切片后，国贸标记仍落在斜�
   const pt = [station.lng,station.lat]
   for (const ring of [[a,b,c],[a,c,b],[b,c,a]]) {
     const selected = inside(spots,ring)
-    assert.equal(selected.length,10)
+    assert.equal(selected.length,25)
     assert.ok(selected.includes(station))
     const display = displayEdges(ring,true)
     assert.deepEqual(display[0],display.at(-1))

@@ -129,7 +129,7 @@ defineExpose({ applyPosition })
         </label>
       </fieldset>
       <p v-if="error" role="alert">{{ error }}</p>
-      <p v-if="region === null" role="alert">坐标在京津冀范围外，请修改经纬度或重新取点。</p>
+      <p v-if="region === null" role="alert">坐标在北京范围外，请修改经纬度或重新取点。</p>
       <p v-else-if="!draft.themes.length" role="alert">请至少选择一个拍摄题材。</p>
       <div class="row actions-row">
         <button v-if="editable" ref="deleteButton" type="button" class="btn danger" :disabled="saving"

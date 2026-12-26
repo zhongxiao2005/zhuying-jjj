@@ -32,7 +32,7 @@ export function loadGrid() {
 }
 
 // MapLibre 的 128 格地形网格取上一级 DEM，顶点还会平均相邻的四个格心。
-// 全貌常用 z5、z6，保留一级本地采样，避免先后两次均值削平主山脊。
+// 低层级 z5、z6 保留一级本地采样，避免先后两次均值削平主山脊。
 // 同级邻块必须等宽，远程应急分支也走相同的尺寸规则。
 const tileWidth = z => z === grid.zoom-1 || z === grid.zoom-2 ? 512 : 256
 const smoothed = new WeakMap()
@@ -237,7 +237,7 @@ async function remoteTile(z,x,y,signal) {
 export async function terrainTile({url}, {signal}) {
   signal.throwIfAborted()
   const [z,x,y] = url.slice('jjj-dem://'.length).split('/').map(Number)
-  // 省界外没有可见地表。空块在 MapLibre 中是已加载状态，不会触发整个场景降级。
+  // 市界外没有可见地表。空块在 MapLibre 中是已加载状态，不会触发整个场景降级。
   if (!tileCoverage(z,x,y)) return {data:null}
   if (z <= grid.zoom) {
     try {

@@ -1,14 +1,8 @@
 import { spots } from '../demo.js'
 import { onlinePanorama, reviewedNotes } from './fieldNotes.js'
 import beijing from './photos-beijing.json' with { type: 'json' }
-import north from './photos-north.json' with { type: 'json' }
-import hebei from './photos-hebei.json' with { type: 'json' }
-import tianjin from './photos-tianjin.json' with { type: 'json' }
-import shijiazhuang from './photos-shijiazhuang.json' with { type: 'json' }
-import south from './photos-handan-xingtai.json' with { type: 'json' }
-import east from './photos-hengshui-cangzhou.json' with { type: 'json' }
 
-export const references = new Map([beijing,north,hebei,tianjin,shijiazhuang,south,east].flat().map(photo => [photo.id,photo]))
+export const references = new Map(beijing.filter(photo => spots.some(s => s.id === photo.id)).map(photo => [photo.id,photo]))
 // Greg Zaal / Poly Haven, CC0。取自 https://api.polyhaven.com/files/{slug} 的 tonemapped 原图。
 // 经纬度和 date_taken 来自素材目录。u 为初始构图的横向位置，不代表正北方向。
 const originals = new Map([

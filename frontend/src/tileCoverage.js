@@ -1,8 +1,8 @@
 import { GeoJSONVT } from '@maplibre/geojson-vt'
-import regions from './preview/regions.json' with { type: 'json' }
+import { beijing } from './beijing.js'
 
-// 影像、地形、坡面必须使用同一个京津冀外缘。跨省界仍按请求层级精确裁剪。
-const index = new GeoJSONVT(regions.features[3], { maxZoom: 18, extent: 4096, buffer: 0, tolerance: 0.25 })
+// 影像、地形、坡面必须使用同一个北京外缘。跨市界仍按请求层级精确裁剪。
+const index = new GeoJSONVT(beijing, { maxZoom: 18, extent: 4096, buffer: 0, tolerance: 0.25 })
 const inside = { full:true }
 
 function coverage(z,x,y) {

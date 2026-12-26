@@ -59,7 +59,7 @@ def test_public_station_consistent_across_geojson_ranking_detail_and_radar(clien
     detail = read(client, "spots/1/astro-window", at=at)
     assert detail["station"] == station[1]
     assert detail["observer_elevation"] == pytest.approx(station[1]["elevation_m"] + 1.65)
-    items = read(client, "spots/compare", ids="1,2,3", at=at)["items"]
+    items = read(client, "spots/compare", ids="1,4,3", at=at)["items"]
     for item in items:
         assert item["station"] == station[item["id"]]
         assert item["metrics"][2] == round(item["station"]["elevation_m"] / 30, 1)

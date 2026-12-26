@@ -47,7 +47,7 @@ def check_sun_trip(target, schema, *, night=False):
                        check=True, cwd=ROOT, timeout=90)
 
 
-SUITES = ("browser", "mobile", "scenes", "album", "map", "basemap", "refresh", "private_weather", "field_batch",
+SUITES = ("beijing", "browser", "mobile", "scenes", "album", "map", "basemap", "refresh", "private_weather", "field_batch",
           "plans", "sun_trip", "night_trip", "spatial", "spatial_touch", "clouds", "volume", "recovery", "fy_daily")
 
 

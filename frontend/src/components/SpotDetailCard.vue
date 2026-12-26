@@ -1,4 +1,5 @@
 <script setup>
+import { districtOf, sourceOf } from '../demo.js'
 import { computed, ref, watch } from 'vue'
 import { Sunrise, Sunset, Moon, X } from '@lucide/vue'
 import { init, use } from 'echarts/core'
@@ -202,7 +203,8 @@ watch([() => props.spot, () => props.forecast,
     </header>
     <div class="meta">
       <p v-if="spot.temporary">临时选点 · 暗夜等级为示意值</p>
-      <p v-else>{{ spot.region }} · 暗夜 B{{ spot.bortle }}{{ spot.is_custom ? '（自填）' : '（示意）' }} · {{ spot.themes?.join(' / ') }}</p>
+      <p v-else>{{ districtOf(spot) || spot.region }} · 暗夜 B{{ spot.bortle }}{{ spot.is_custom ? '（自填）' : '（示意）' }} · {{ spot.themes?.join(' / ') }}</p>
+      <p v-if="sourceOf(spot)" class="hint">{{ sourceOf(spot).status }} · <a :href="sourceOf(spot).url" target="_blank" rel="noopener noreferrer">{{ sourceOf(spot).source }}</a></p>
       <p v-if="regionNote" class="location-warning">{{ regionNote }}</p>
       <p class="station">
         <template v-if="station.basis === 'dem'">地面估高 {{ station.elevation_m }} m<template v-if="!spot.temporary"> · 档案海拔 {{ spot.elevation }} m</template></template>

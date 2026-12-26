@@ -1,4 +1,4 @@
-"""按京津冀摄影时间轴计算月球方向、月升落和无月天文黑夜。"""
+"""按北京摄影时间轴计算月球方向、月升落和无月天文黑夜。"""
 
 from datetime import UTC, datetime, timedelta
 from math import atan2, cos, degrees, hypot, radians, sin

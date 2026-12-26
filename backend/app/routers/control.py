@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from psycopg2.extensions import parse_dsn
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .. import weather
+from .. import spatial, weather
 from ..db import cursor
 from ..planning_time import BEIJING
 from . import clouds, cloud_profiles, fy_clouds
@@ -101,8 +101,8 @@ def _fy():
 def _public_weather():
     # 不走包含照片、地形等附加资料的完整机位列表，也绝不读取自建站位。
     with cursor() as cur:
-        cur.execute("""SELECT id, is_custom, ST_X(geom) AS lng, ST_Y(geom) AS lat
-                       FROM camera_spots WHERE NOT is_custom ORDER BY id""")
+        cur.execute(f"""SELECT s.id, s.is_custom, ST_X(s.geom) AS lng, ST_Y(s.geom) AS lat
+                       FROM {spatial.BEIJING_SPOTS} WHERE NOT s.is_custom ORDER BY s.id""")
         spots = cur.fetchall()
     result = weather.refresh_public(spots)
     if result["offline"]:
@@ -126,8 +126,8 @@ def _library():
 
 def _db_status():
     with cursor() as cur:
-        cur.execute("""SELECT count(*) AS total, count(w.spot_id) AS recent
-                       FROM camera_spots s LEFT JOIN weather_cache w ON w.spot_id = s.id
+        cur.execute(f"""SELECT count(*) AS total, count(w.spot_id) AS recent
+                       FROM {spatial.BEIJING_SPOTS} LEFT JOIN weather_cache w ON w.spot_id = s.id
                        AND NOT w.is_fallback AND w.updated_at BETWEEN now() - interval '1 hour' AND now()
                        AND w.payload->'lng' = to_jsonb(ST_X(s.geom))
                        AND w.payload->'lat' = to_jsonb(ST_Y(s.geom))

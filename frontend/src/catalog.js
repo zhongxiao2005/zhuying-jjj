@@ -1,3 +1,4 @@
+import { districtOf } from './demo.js'
 import { hour, bestWindow } from './time.js'
 import { publishedMedia } from './preview/publishedMedia.js'
 import { gapLabel } from './scoreInputs.js'
@@ -49,9 +50,10 @@ export function visibleWindowHint(report, mode) {
 }
 
 export function matches(spot, filters) {
+  const district = districtOf(spot)
   const words = filters.text.trim().toLowerCase().split(/\s+/)
-  const fields = [spot.name, spot.region, spot.target, ...spot.themes].join(' ').toLowerCase()
-  return (filters.region === '全部' || spot.region === filters.region)
+  const fields = [spot.name, spot.region, district, spot.target, ...spot.themes].join(' ').toLowerCase()
+  return (filters.region === '全部' || spot.region === filters.region || district === filters.region)
     && (!filters.media || publishedMedia(spot)[filters.media] === true)
     && !(filters.hideUncertain && spot.station?.needs_check)
     && filters.themes.every(t => spot.themes.includes(t))

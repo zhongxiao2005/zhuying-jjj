@@ -121,7 +121,7 @@ def test_partial_period_does_not_turn_sample_into_forecast(client, requests):
     detail = read(client, "spots/1/astro-window", at=start.isoformat())
     assert detail["source"] == "sample"
     assert detail["trip_windows"] == {"sunrise": None, "night": None, "sunset": None}
-    result = read(client, "spots/compare", ids="1,2", start=start.isoformat(), at=at.isoformat())
+    result = read(client, "spots/compare", ids="1,3", start=start.isoformat(), at=at.isoformat())
     assert result["mixed_sources"] is False
     assert all(r["source"] == "sample" and r["is_fallback"] for r in result["items"])
     assert result["items"][0]["metrics"][3] == detail["hourly"][8]["score"]
@@ -135,12 +135,12 @@ def test_stale_and_incomplete_cache_excluded_from_ranking(client, requests, monk
     read(client, "spots/ranking", at=ANCHOR.isoformat())
     with cursor() as cur:
         cur.execute("UPDATE weather_cache SET updated_at = %s WHERE spot_id = 1", (NOW - HOUR,))
-        cur.execute("UPDATE weather_cache SET payload = payload #- '{hours,80}' WHERE spot_id = 2")
+        cur.execute("UPDATE weather_cache SET payload = payload #- '{hours,80}' WHERE spot_id = 3")
     monkeypatch.setenv("WEATHER_OFFLINE", "1")
     data = read(client, "spots/ranking", at=ANCHOR.isoformat())
     assert data["total"] == len(PUBLIC_IDS)
-    assert sorted(r["id"] for r in data["items"]) == sorted(PUBLIC_IDS - {1, 2})
-    comparison = read(client, "spots/compare", ids="1,2", start=ANCHOR.isoformat())
+    assert sorted(r["id"] for r in data["items"]) == sorted(PUBLIC_IDS - {1, 3})
+    comparison = read(client, "spots/compare", ids="1,3", start=ANCHOR.isoformat())
     assert [item["source"] for item in comparison["items"]] == ["stale", "sample"]
     assert comparison["mixed_sources"] is True
     expired = read(client, "spots/1/astro-window", at=ANCHOR.isoformat())
@@ -151,7 +151,7 @@ def test_stale_and_incomplete_cache_excluded_from_ranking(client, requests, monk
 def test_compare_rejects_hours_outside_timeline(client, requests):
     for offset in (-1, 49):
         response = client.get("/api/spots/compare", params={
-            "ids": "1,2", "start": ANCHOR.isoformat(), "at": (ANCHOR + offset * HOUR).isoformat(),
+            "ids": "1,3", "start": ANCHOR.isoformat(), "at": (ANCHOR + offset * HOUR).isoformat(),
         })
         assert response.status_code == 422
     assert not requests

@@ -109,25 +109,20 @@ def test_geojson_targets_and_zone_intersection(client):
     target = mountain["properties"]["target_peak"]
     assert target["name"] == "东灵山主峰" and target["approximate"]
     assert target["lng"] is target["lat"] is target["elevation"] is None
-    ref = target["reference"]
-    assert [ref["lng"], ref["lat"], ref["surface_m"]] == [115.4542285, 40.0309099, 2298.8]
-    assert ref["url"].endswith("/node/4239169209")
+    assert "reference" not in target  # 东灵山主峰参考点在北京市界外
     assert mountain["properties"]["surface_reference"]["meters"] == 1158.6
     assert by_id[4]["properties"]["target_peak"]["status"] == "待核实"
-    assert sum("reference" in (e["properties"]["target_peak"] or {}) for e in by_id.values()) == 19
-    assert by_id[12]["properties"]["target_peak"] is None
-    for sid, city in ((30, "唐山"), (31, "廊坊")):
+    assert {k for k, v in by_id.items() if "reference" in (v["properties"]["target_peak"] or {})} == {3, 6, 7, 27, 28}
+    assert set(by_id) == {1, 3, 4, 5, 6, 7, 27, 28, 29, *range(32, 53)}
+    for sid in range(32, 53):
         props = by_id[sid]["properties"]
-        assert city in props["name"] and props["region"] == "河北" and props["is_custom"] is False
-        assert props["target_peak"] is None
-        assert props["station"]["basis"] == "dem" and props["surface_reference"]["vertical"] == "EGM2008"
-        notes = props["field_notes"]
-        assert notes["site_review"]["status"] == "待核实" and notes["guide"]["source"]
-        assert not any(notes.get(key) for key in ("target", "photos", "panorama"))
-        assert city in notes["online_panorama"]["title"]
+        assert props["region"] == "北京" and not props["is_custom"]
+        assert props["target_peak"] is None and props["difficulty"] == "未知"
+        assert props["station"]["basis"] == "dem"
+        assert not (props.get("field_notes") or {}).get("target")
 
     zones = read(client, "zones")
-    assert zones["type"] == "FeatureCollection" and len(zones["features"]) == 7
+    assert zones["type"] == "FeatureCollection" and len(zones["features"]) == 3
     for zone in zones["features"]:
         obs = zone["properties"]["observation"]
         assert obs["period"] == "2025-12" and 0 < obs["usable"] <= obs["cells"]
@@ -143,14 +138,14 @@ def test_region_theme_bortle_and_viewport_filters(client):
     def ids(**filters):
         return [spot["id"] for spot in read(client, "spots", **filters)["features"]]
 
-    assert ids(region="天津") == [17, 18, 19, 20]
-    assert {30, 31} <= set(ids(region="河北"))
-    assert ids(region="北京", theme="长城") == [4, 29]
+    assert ids(region="天津") == []
+    assert ids(region="河北") == []
+    assert ids(region="北京", theme="长城") == [4, 29, 51]
     assert ids(region="北京", theme="长城", max_bortle=4) == [4]
     # 西南边界上的点也应命中 ST_Intersects。
     assert ids(theme="长城", bbox="116.53,40.47,117,41") == [4]
     assert ids(region="天津", theme="长城", bbox="116.53,40.47,117,41") == []
-    assert ids(max_bortle=2, theme="星空") == [9, 11, 12]
+    assert ids(max_bortle=2, theme="星空") == []
 
 
 def test_geographic_distance_and_radius(client):
@@ -158,12 +153,65 @@ def test_geographic_distance_and_radius(client):
         return read(client, "spots/6/nearby", radius_km=km)["features"]
 
     # 景山万春亭至正阳门广场约 2.69 km，至国贸约 6 km。
-    assert nearby(2) == []
-    assert [p["id"] for p in nearby(3)] == [28]
+    assert 28 not in {p["id"] for p in nearby(2)}
+    assert 28 in {p["id"] for p in nearby(3)}
     points = nearby(10)
-    assert [p["id"] for p in points] == [28, 7]
-    distances = [p["properties"]["distance_km"] for p in points]
-    assert distances == pytest.approx([2.69, 6.08], abs=0.05)
+    distances = {p["id"]: p["properties"]["distance_km"] for p in points}
+    assert 6 not in distances and list(distances.values()) == sorted(distances.values())
+    assert distances[28] == pytest.approx(2.69, abs=0.05)
+    assert distances[7] == pytest.approx(6.08, abs=0.05)
+
+
+def test_upgrade_keeps_custom_but_hides_non_beijing_rows(client):
+    with cursor() as cur:
+        cur.execute("""
+            INSERT INTO target_peaks (id,name,region,category,elevation,geom)
+            VALUES (17,'旧目标','天津','地标',4,ST_SetSRID(ST_MakePoint(117.2,39.1,4),4326))
+        """)
+        cur.execute("""
+            INSERT INTO camera_spots (id,name,region,is_custom,target_peak_id,geom)
+            SELECT id,'旧机位',region,personal,17,ST_SetSRID(ST_MakePoint(117.2,39.1,4),4326)
+            FROM (VALUES (17,'天津',false), (1005,'天津',true), (1006,'北京',true)) old(id,region,personal)
+        """)
+        cur.execute("""
+            INSERT INTO weather_cache (spot_id,payload)
+            VALUES (17,'{}'),(1005,'{}'),(32,'{"lng":117.2,"lat":39.1}'),(1,'{"lng":115.5,"lat":39.98}')
+        """)
+    assert seed()["builtin"] == 30
+    assert read(client, "health")["spots"] == 30
+    with cursor() as cur:
+        cur.execute("SELECT id FROM camera_spots WHERE id IN (17,1005,1006)")
+        assert {r["id"] for r in cur.fetchall()} == {1005, 1006}
+        cur.execute("SELECT spot_id FROM weather_cache")
+        assert {r["spot_id"] for r in cur.fetchall()} == {1, 1005}
+        cur.execute("SELECT target_peak_id FROM camera_spots WHERE id=1005")
+        assert cur.fetchone()["target_peak_id"] == 17
+    assert not {1005, 1006}.intersection(
+        p["id"] for p in read(client, "spots/6/nearby", radius_km=1000)["features"]
+    )
+    for sid in (17, 1005, 1006):
+        assert client.get(f"/api/spots/{sid}").status_code == 404
+        assert client.get(f"/api/spots/{sid}/nearby").status_code == 404
+        assert client.get(f"/api/spots/compare?ids=1,{sid}").status_code == 404
+        assert client.get(f"/api/spots/{sid}/astro-window").status_code == 404
+        assert client.delete(f"/api/spots/{sid}?confirm=true&revision=1").status_code == 404
+    outside = {"lng":117.2, "lat":39.1}
+    for path in ("ground", "spots/preview"):
+        assert client.post("/api/" + path, json=outside).status_code == 422
+    assert client.post("/api/spots", json=dict(outside, name="天津")).status_code == 422
+    trial = {"origin":{"lng":116.4,"lat":39.91},"target":outside}
+    assert client.post("/api/spots", json=dict(trial["origin"], name="旧目标", target_peak_id=17)).status_code == 422
+    assert client.post("/api/sightline", json=trial).status_code == 422
+    assert client.post("/api/target-windows", json=dict(trial,date="2026-12-21")).status_code == 422
+
+
+def test_custom_id_collision_aborts_import_without_reassigning_plans(client):
+    with cursor() as cur:
+        cur.execute("UPDATE camera_spots SET is_custom=true, name='历史记录' WHERE id=32")
+    with pytest.raises(ValueError, match="32"):
+        seed()
+    saved = read(client, "spots/32")["properties"]
+    assert saved["is_custom"] and saved["name"] == "历史记录"
 
 
 def test_new_spot_survives_reseeding(client):
@@ -255,10 +303,10 @@ def test_offline_forecast_and_comparison_same_instant(client):
         assert 0 <= row["score"] == row["score_night"] <= 100
         assert row["reason"] and row["rating"]
 
-    comparison = read(client, "spots/compare", ids="29,1,17", at="2026-12-30T16:43:00Z")
+    comparison = read(client, "spots/compare", ids="29,1,7", at="2026-12-30T16:43:00Z")
     assert comparison["time"] == start.isoformat()
     assert len(comparison["dimensions"]) == 5
-    assert [item["id"] for item in comparison["items"]] == [29, 1, 17]
+    assert [item["id"] for item in comparison["items"]] == [29, 1, 7]
     for item in comparison["items"]:
         assert item["is_fallback"] and item["source"] == "sample"
         assert len(item["metrics"]) == 5 and all(0 <= n <= 100 for n in item["metrics"][:4])
@@ -268,7 +316,7 @@ def test_offline_forecast_and_comparison_same_instant(client):
         else:
             assert item["access"] == {"basis": "archive", "difficulty": "中等", "score": 60}
     assert comparison["items"][1]["metrics"][3] == data["score"]
-    assert len(read(client, "spots/compare", ids="17,1")["items"]) == 2
+    assert len(read(client, "spots/compare", ids="7,1")["items"]) == 2
     with cursor() as cur:
         cur.execute("SELECT count(*) AS n FROM weather_cache")
         assert cur.fetchone()["n"] == 0

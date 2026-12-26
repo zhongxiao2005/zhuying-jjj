@@ -61,21 +61,21 @@ def test_builtin_and_unknown_are_protected(api):
 def test_move_updates_geometry_region_target_and_cache(api):
     sid, revision = _add(api)
     path = f"{BASE}/{sid}"
-    update = {**START, "name": "  在天津  ", "region": "北京", "lng": 117.185, "lat": 39.154,
-              "elevation": 10, "difficulty": "轻松", "description": "河畔", "target_peak_id": 17,
+    update = {**START, "name": "  在北京  ", "region": "北京", "lng": 116.42, "lat": 39.92,
+              "elevation": 10, "difficulty": "轻松", "description": "河畔", "target_peak_id": 7,
               "themes": "蓝调、都市", "bortle_level": 8}
     response = api.put(path, params={"revision": revision}, json=update)
     assert response.status_code == 200, response.text
     feature = response.json()
     fields = feature["properties"]
     assert feature["type"] == "Feature" and feature["id"] == sid
-    assert feature["geometry"]["coordinates"] == [117.185, 39.154, 10]
-    assert fields["is_custom"] and fields["name"] == "在天津" and fields["region"] == "天津"
+    assert feature["geometry"]["coordinates"] == [116.42, 39.92, 10]
+    assert fields["is_custom"] and fields["name"] == "在北京" and fields["region"] == "北京"
     assert fields["description"] == "河畔" and fields["difficulty"] == "轻松"
     assert fields["themes"] == ["蓝调", "都市"] and fields["bortle_level"] == 8
-    assert fields["target_peak"]["id"] == 17
+    assert fields["target_peak"]["id"] == 7
     assert fields["revision"] == _revision(sid) != revision
-    assert api.get(path).json()["properties"]["region"] == "天津"
+    assert api.get(path).json()["properties"]["region"] == "北京"
     assert not _cached(sid)
 
 
@@ -83,7 +83,7 @@ def test_invalid_edit_rolls_back(api):
     sid, revision = _add(api)
     path = f"{BASE}/{sid}"
     before = api.get(path).json()
-    for invalid in ({"name": "  "}, {"lng": 121.47, "lat": 31.23}, {"target_peak_id": 999999},
+    for invalid in ({"name": "  "}, {"lng": 117.185, "lat": 39.154}, {"target_peak_id": 999999},
                     {"bortle_level": 0}, {"difficulty": "失效"}):
         response = api.put(path, params={"revision": revision}, json={**START, **invalid})
         assert response.status_code == 422

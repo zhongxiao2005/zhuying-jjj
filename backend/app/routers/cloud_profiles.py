@@ -383,12 +383,12 @@ class Window(BaseModel):
     retry: bool = False
 
 
-@router.get("/profiles", summary="预取未来 48 小时的京津冀云层剖面并查询各时次进度")
+@router.get("/profiles", summary="预取未来 48 小时的北京云层剖面并查询各时次进度")
 def cloud_profiles(window: Annotated[Window, Query()]):
     return JSONResponse(_cache.prefetch(window.at, retry=window.retry), headers={"Cache-Control": "no-store"})
 
 
-@router.get("/profile", summary="读取所选 CMA 预报时次的京津冀云层剖面")
+@router.get("/profile", summary="读取所选 CMA 预报时次的北京云层剖面")
 def cloud_profile(selection: Annotated[Selection, Query()]):
     return JSONResponse(_cache.snapshot(selection.run, selection.t, selection.cached, retry=selection.retry),
                         headers={"Cache-Control": "no-store"})

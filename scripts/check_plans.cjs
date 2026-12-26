@@ -75,7 +75,7 @@ async function run() {
     await page.getByLabel('目标东经').fill('110')
     await page.getByLabel('目标北纬').fill('39.97')
     await button('使用坐标').click()
-    await el('.coordinate-entry [role=alert]').filter({hasText:'京津冀'}).waitFor()
+    await el('.coordinate-entry [role=alert]').filter({hasText:'北京'}).waitFor()
     await page.getByLabel('目标东经').fill('115.52')
     await page.getByLabel('输入目标离地米数').fill('200')
     await button('使用坐标').click()
@@ -156,7 +156,7 @@ async function run() {
     const pending = page.waitForEvent('download')
     await button('导出拍摄卡').click()
     const download = await pending
-    assert.equal(download.suggestedFilename(),'逐影京津冀-20270103-0409.png')
+    assert.equal(download.suggestedFilename(),'逐影北京-20270103-0409.png')
     const png = require('node:fs').readFileSync(await download.path())
     assert.ok(png.length > 10000 && png.readUInt32BE(0) === 0x89504e47)
     assert.equal(png.readUInt32BE(16),1080)

@@ -70,13 +70,13 @@ def geodesic(params: Sightline):
             SELECT ST_Covers(r.geom, a) AND ST_Covers(r.geom, b) AS inside,
                    ST_Distance(a::geography, b::geography) AS distance_m,
                    degrees(ST_Azimuth(a::geography, b::geography)) AS azimuth
-            FROM points JOIN regions r ON r.name='京津冀'
+            FROM points JOIN regions r ON r.name='北京'
         """, (params.origin.lng, params.origin.lat, params.target.lng, params.target.lat))
         row = cur.fetchone()
     if row is None:
-        raise HTTPException(503, "尚未导入京津冀边界")
+        raise HTTPException(503, "尚未导入北京边界")
     if not row["inside"]:
-        raise HTTPException(422, "请在京津冀范围内选择机位和目标")
+        raise HTTPException(422, "请在北京范围内选择机位和目标")
     if row["distance_m"] < 1 or row["azimuth"] is None:
         raise HTTPException(422, "机位和目标过近，请另选目标")
     return {"distance_m": round(row["distance_m"], 1), "azimuth": round(row["azimuth"], 4) % 360}

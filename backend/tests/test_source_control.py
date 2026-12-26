@@ -173,7 +173,8 @@ def test_profile_dependency_and_independent_failures(api):
     assert rows["satellite"]["tone"] == rows["weather"]["tone"] == "ok"
     assert api.events.mock_calls == [call.satellite(True), call.forecast(True),
                                      call.weather(api.db.fetchall.return_value)]
-    assert "WHERE NOT is_custom" in api.db.execute.call_args.args[0]
+    assert "WHERE NOT s.is_custom" in api.db.execute.call_args.args[0]
+    assert "ST_Covers" in api.db.execute.call_args.args[0]
     api.caches["forecast"].control.side_effect = None
     api.events.reset_mock()
     rows = submit(api, ["profiles", "forecast"])

@@ -68,12 +68,12 @@ test('离线选点与机位库中的编号、坐标、筛选信息一致', () =>
   assert.deepEqual(spots.map(fields),catalog.map(fields))
 })
 
-test('已发布的照片有来源，全景有独立文件与坐标，步行区参考点不借用其他素材', () => {
+test('已发布的照片有来源，全景有独立文件与坐标，新增参考点不借用其他素材', () => {
   const ids = new Set(), panoramas = new Set()
   for (const spot of [...spots, ...extraPanoramas]) {
     assert.ok(!ids.has(String(spot.id)))
     ids.add(String(spot.id))
-    assert.equal(hasPhoto(spot) || hasPanorama(spot), ![30,31].includes(spot.id), spot.name)
+    assert.equal(hasPhoto(spot) || hasPanorama(spot), typeof spot.id === 'string' || spot.id < 32, spot.name)
     if (hasPhoto(spot)) {
       const ref = references.get(spot.id)
       assert.ok(ref.author && ref.scope && ref.url && ref.licenseUrl, spot.name)

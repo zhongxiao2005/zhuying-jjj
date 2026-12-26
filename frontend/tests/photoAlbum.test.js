@@ -6,14 +6,14 @@ import {
   references, removePhoto, stepPhoto,
 } from '../src/preview/photos.js'
 
-const spot = {id:9,lng:114.83,lat:39.98}
+const spot = {id:5,lng:116.45,lat:40.62}
 const source = {
-  id:'09_P01', src:'/photos/09_P01.jpg', title:'测试实拍', scope:'拍摄范围示例', relation:'周边参考',
+  id:'05_P01', src:'/photos/05_P01.jpg', title:'测试实拍', scope:'拍摄范围示例', relation:'周边参考',
   author:'摄影师', url:'https://example.org/p', license:'CC BY 4.0', licenseUrl:'https://example.org/license',
   settings:'35 mm', scene:'清晨', group:'春季', distance_km:0.75,
 }
 const reviewed = {
-  ...spot,field_notes:{spot_id:9,lng:spot.lng,lat:spot.lat,reviewed_on:'2026-01-01',photos:[source]},
+  ...spot,field_notes:{spot_id:5,lng:spot.lng,lat:spot.lat,reviewed_on:'2026-01-01',photos:[source]},
 }
 function file(name) {
   const data = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
@@ -27,7 +27,7 @@ function setup(t, decode) {
   t.after(() => {
     if (original) globalThis.createImageBitmap = original
     else delete globalThis.createImageBitmap
-    for (const id of [9,27,-101,1005]) clearPhotos(id)
+    for (const id of [5,27,-101,1005]) clearPhotos(id)
   })
   return {closed,codec}
 }
@@ -44,32 +44,32 @@ test('空机位、不同站位、未审核或其他机位的图片不进入当�
     {...reviewed,field_notes:{...reviewed.field_notes,reviewed_on:null}},
     {...reviewed,field_notes:{...reviewed.field_notes,spot_id:10}},
     {...reviewed,field_notes:{...reviewed.field_notes,photos:[
-      other,{...source,src:other.src},{...source,src:'https://example.org/09_P01.jpg'},
-      {...source,src:'/photos/09_P01.foo.jpg'},{...source,url:'javascript:alert(0)'},
+      other,{...source,src:other.src},{...source,src:'https://example.org/05_P01.jpg'},
+      {...source,src:'/photos/05_P01.foo.jpg'},{...source,url:'javascript:alert(0)'},
       {...source,relation:'同站位'},{...source,relation:'全景'},
     ]}},
-  ]) assert.deepEqual(photoAlbum(bad).map(p=>p.src),['/photos/9.jpg'])
+  ]) assert.deepEqual(photoAlbum(bad).map(p=>p.src),['/photos/5.jpg'])
   assert.equal(hasPhoto({...reviewed,is_custom:true}),false)
 })
 
 test('多图机位保留旧底片，切换和撤回照片后仍按作品匹配序号、署名和拍摄范围', t => {
   setup(t)
-  const p2 = {...source,id:'09_P02',src:'/photos/09_P02.jpg',url:'https://example.org/a'}
-  const p3 = {...source,id:'09_P03',src:'/photos/09_P03.jpg',url:'https://example.org/b',
+  const p2 = {...source,id:'05_P02',src:'/photos/05_P02.jpg',url:'https://example.org/a'}
+  const p3 = {...source,id:'05_P03',src:'/photos/05_P03.jpg',url:'https://example.org/b',
     author:'另一位摄影师',relation:'同景区',distance_km:null}
   const withPhotos = (...photos) => ({...spot,field_notes:{...reviewed.field_notes,photos}})
   const full = withPhotos(p2,p3)
-  assert.deepEqual(photoAlbum(full).map(p => p.src),['/photos/9.jpg',p2.src,p3.src])
+  assert.deepEqual(photoAlbum(full).map(p => p.src),['/photos/5.jpg',p2.src,p3.src])
   stepPhoto(full,1)
   assert.equal(activePhoto({...full}).src,p2.src)
   stepPhoto(full,1)
   const reduced = withPhotos(p3)
   assert.equal(photoIndex(reduced),1)
   assert.deepEqual(activePhoto(reduced),{...p3,locationLabel:'同景区'})
-  assert.equal(activePhoto(spot).src,'/photos/9.jpg')
-  assert.equal(activePhoto({id:2}).src,'/photos/2.jpg')
+  assert.equal(activePhoto(spot).src,'/photos/5.jpg')
+  assert.equal(activePhoto({id:3}).src,'/photos/3.jpg')
   stepPhoto(reduced,1)
-  assert.equal(activePhoto(full).src,'/photos/9.jpg')
+  assert.equal(activePhoto(full).src,'/photos/5.jpg')
   assert.equal(activePhoto(full).settings,undefined)
 })
 
@@ -85,8 +85,8 @@ test('已审实拍和原有参考照并存，参数、来源和站位范围随�
   assert.deepEqual(activePhoto(reviewed),{...source,locationLabel:'周边参考 · 距站位约 0.75 km'})
   assert.equal(photoAlbum(reviewed).length,2)
   stepPhoto(reviewed,-1)
-  assert.equal(activePhoto(reviewed).src,'/photos/9.jpg')
-  assert.match(activePhoto(reviewed).locationLabel,/13\.8 km/)
+  assert.equal(activePhoto(reviewed).src,'/photos/5.jpg')
+  assert.match(activePhoto(reviewed).locationLabel,/21 km/)
   removePhoto(reviewed)
   assert.equal(photoAlbum(reviewed).length,2)
   stepPhoto(reviewed,1)
@@ -100,17 +100,17 @@ test('多张自选在两个视图保持同一张，逐张移除恢复内置底�
   const gallery = computed(() => activePhoto({...spot}))
   const a = file('A.png'), b = file('B.png')
   await addPhotos(spot,[a,b])
-  assert.deepEqual(photoAlbum(spot).map(p=>p.file?.name ?? p.src),['A.png','B.png','/photos/9.jpg'])
+  assert.deepEqual(photoAlbum(spot).map(p=>p.file?.name ?? p.src),['A.png','B.png','/photos/5.jpg'])
   assert.equal(detail.value.file,a)
   stepPhoto(spot,1)
   assert.equal(gallery.value.file,b)
   stepPhoto(spot,1)
-  assert.equal(detail.value.src,'/photos/9.jpg')
+  assert.equal(detail.value.src,'/photos/5.jpg')
   stepPhoto(spot,-1)
   removePhoto(spot)
   assert.equal(gallery.value.file,a)
   removePhoto(spot)
-  assert.equal(detail.value.src,'/photos/9.jpg')
+  assert.equal(detail.value.src,'/photos/5.jpg')
   assert.equal(localPhotos.has(spot.id),false)
   assert.equal(closed.mock.callCount(),2)
   assert.equal(network.mock.callCount(),0)

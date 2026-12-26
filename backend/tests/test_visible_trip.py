@@ -96,11 +96,11 @@ def test_no_confirmed_visible_minute_keeps_original_golden_recommendation(profil
     assert "visible_window" not in slots["night"]
 
 
-def test_one_minute_at_baiyangdian_matches_quantized_frontend_and_both_apis():
+def test_one_minute_at_badaling_matches_quantized_frontend_and_both_apis():
     # 此时使用未量化的太阳高度会少算一个临界分钟。太阳中心低于山脊，上缘仍可见。
-    spot = {"id": 15, "is_custom": False, "lng": 116, "lat": 38.9, "elevation": 8,
-            "themes": ["水景"], "bortle_level": 5}
-    anchor = datetime(2026, 1, 1, 17, 1, tzinfo=astro.BEIJING)
+    spot = {"id": 51, "is_custom": False, "lng": 116.0158611, "lat": 40.3608343, "elevation": 864,
+            "themes": ["长城", "山峰", "日出"], "bortle_level": 5}
+    anchor = datetime(2026, 10, 23, 17, 26, tzinfo=astro.BEIJING)
     hours = forecast(61, anchor.replace(minute=0).isoformat())
     ranking = astro.ranking_summary(spot, hours, anchor)["windows"]
     detail = astro.build_window(spot, hours, anchor, include_trip=True)["trip_windows"]
@@ -109,10 +109,12 @@ def test_one_minute_at_baiyangdian_matches_quantized_frontend_and_both_apis():
     assert slot["start"] == slot["midpoint"] == anchor.isoformat()
     assert slot["end"] == (anchor + MINUTE).isoformat() and slot["visible_minutes"] == 1
     assert slot["terrain_status"] == "visible" and slot["terrain_blocked"] is False
-    assert slot["sun_azimuth"] == 240.125 and slot["sun_elevation"] == 0.260
-    assert slot["sun_elevation"] < slot["horizon_deg"] < slot["sun_elevation"] + 16/60
-    # 让原黄金窗口中点也落在 17:01，不能一边称该分钟可见一边提示被遮挡。
-    earlier = anchor - 3 * MINUTE
+    assert slot["sun_azimuth"] == 255.759 and slot["sun_elevation"] == -0.681
+    # 不用已经四舍五入到 0.001° 的显示值复算临界时刻。
+    ridge = horizons.horizon_at(horizons.get_horizon(spot), slot["sun_azimuth"])
+    assert slot["sun_elevation"] < ridge < slot["sun_elevation"] + 16/60
+    # 让原黄金窗口中点也落在 17:26，不能一边称该分钟可见一边提示被遮挡。
+    earlier = anchor - 2 * MINUTE
     original = astro.ranking_summary(spot, forecast(61, earlier.replace(minute=0).isoformat()), earlier)
     assert original["windows"]["sunset"]["midpoint"] == anchor.isoformat()
     assert original["windows"]["sunset"]["terrain_status"] == "visible"

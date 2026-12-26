@@ -1,4 +1,4 @@
-"""从 CMA-GFS 同一时次提取京津冀各等压面的位势高度、云水和冰水混合比。"""
+"""从 CMA-GFS 同一时次提取覆盖北京的各等压面位势高度、云水和冰水混合比。"""
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack

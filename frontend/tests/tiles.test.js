@@ -44,7 +44,7 @@ function bitmap() {
 test('子图复用解码后的母图，独立裁切、传递和释放', async t => {
   let decodes = 0
   const read = await localReader(t,async () => { decodes++; return bitmap() })
-  const [edge,inside] = await Promise.all([read('9/418/194'),read('9/419/195')])
+  const [edge,inside] = await Promise.all([read('9/420/192'),read('9/421/193')])
   assert.equal(decodes,1)
   assert.notEqual(edge.data,inside.data)
   assert.equal(edge.data.rule,'evenodd')
@@ -55,8 +55,8 @@ test('子图复用解码后的母图，独立裁切、传递和释放', async t 
   const cached = (await read('9/420/194')).data.draws[0].image
   const direct = (await read('8/210/97')).data
   assert.notEqual(direct,cached)
-  direct.close()
-  assert.equal((await read('9/421/195')).data.draws[0].image,cached)
+  assert.equal(direct.draws[0].image.closed,true)
+  assert.equal((await read('9/421/194')).data.draws[0].image,cached)
   assert.equal(decodes,3)
 })
 
@@ -66,7 +66,7 @@ test('共享解码期间取消第一个子图不影响其余读者', async t => 
   let decodes = 0
   const read = await localReader(t,async () => { decodes++; started.resolve(); return finish.promise })
   const first = read('9/420/194',controller)
-  const second = read('9/421/195')
+  const second = read('9/421/194')
   await started.promise
   controller.abort()
   finish.resolve(source)
@@ -86,30 +86,21 @@ test('损坏的母图及时释放，后续读取能够重新解码', async t => 
   assert.equal(decodes,2)
 })
 
-test('母图缓存限制为十二张，淘汰时跳过仍在解码和最近命中的母图', async t => {
+test('北京全貌只需五张母图，重复放大和缩小复用已解码影像', async t => {
   const images = []
-  const started = Promise.withResolvers(), resume = Promise.withResolvers()
   const read = await localReader(t,async () => {
     const image = bitmap()
     images.push(image)
-    if (images.length === 1) { started.resolve(); await resume.promise }
     return image
   })
-  const keys = ['417/191','417/195','417/196','417/198','417/200','418/189','418/190',
-    '418/192','418/194','418/196','418/198','418/200','420/190']
-  const pending = read('9/'+keys[0])
-  await started.promise
-  for (const key of keys.slice(1,12)) await read('9/'+key)
-  await read('9/'+keys[1])
-  await read('9/'+keys[12])
-  assert.equal(images.length,13)
-  assert.equal(images[1].closed,false)
-  assert.equal(images[2].closed,true)
-  resume.resolve()
-  assert.equal((await pending).data.draws[0].image,images[0])
-  await read('9/'+keys[2])
-  assert.equal(images.length,14)
-  assert.equal(images.filter(image => !image.closed).length,12)
+  const keys = ['421/191','420/192','420/194','422/192','422/194']
+  for (const key of keys) await read('9/'+key)
+  assert.equal(images.length,5)
+  await read('6/52/24')
+  await read('6/52/23')
+  for (const key of keys) await read('9/'+key)
+  assert.equal(images.length,5)
+  assert.ok(images.every(image => !image.closed))
 })
 
 test('关闭坡面光照后更新时刻和夸张倍率不再使地形缓存失效，重启应用当前光向', () => {
@@ -128,11 +119,11 @@ test('关闭坡面光照后更新时刻和夸张倍率不再使地形缓存失�
   assert.equal(light.terrainTileRevision,4)
 })
 
-test('影像和地形按同一省界跳过区外块，跨界块仍保留裁剪几何', async t => {
+test('影像和地形按同一市界跳过区外块，跨界块仍保留裁剪几何', async t => {
   const { terrainTile } = await import('../src/terrainGrid.js')
   const requests = t.mock.method(globalThis,'fetch',() => { throw Error('不应请求区外图块') })
   assert.equal(tileCoverage(14,13489,6208)?.full,true)
-  assert.ok(tileCoverage(8,209,96)?.features.length)
+  assert.ok(tileCoverage(8,210,96)?.features.length)
   for (const key of ['8/212/100','14/13616/6405']) {
     assert.deepEqual(await terrainTile({url:'jjj-dem://'+key},new AbortController()),{data:null})
     assert.deepEqual(await imageryTile({url:'jjj://arcgis/'+key},new AbortController()),{data:null})
@@ -223,19 +214,19 @@ test('离线地形分块字节数正确但解码失败时，当前回退概览�
 test('概览共用一份高程，跨块滤波衔接山脊，原生 z7 高度不受影响', async t => {
   const { terrainTile } = await import('../src/terrainGrid.js?overview')
   const values = new Uint16Array(grid.width*grid.height).fill(500)
-  values[(256+40)*grid.width+511] = 900
+  values[255*grid.width+296] = 900
   const requests = t.mock.method(globalThis,'fetch',async () => new Response(values))
   stubPixels(t)
-  const [coarse,left,right,native] = await Promise.all(['5/26/12','6/52/24','6/53/24','7/105/48'].map(
+  const [coarse,left,right,native] = await Promise.all(['5/26/12','6/52/23','6/52/24','7/105/47'].map(
     async key => (await terrainTile({url:'jjj-dem://'+key},new AbortController())).data,
   ))
   assert.deepEqual(requests.mock.calls.map(c => c.arguments[0]),['/terrain/jjj-z7.bin'])
   assert.deepEqual([coarse,left,right,native].map(im => im.width),[512,512,512,256])
-  assert.equal(elevation(left,510,40),550)
-  assert.equal(elevation(left,511,40),600)
-  assert.equal(elevation(right,0,40),550)
-  assert.equal(elevation(right,1,40),500)
-  assert.equal(elevation(native,255,40),900)
+  assert.equal(elevation(left,296,510),550)
+  assert.equal(elevation(left,296,511),600)
+  assert.equal(elevation(right,296,0),550)
+  assert.equal(elevation(right,296,1),500)
+  assert.equal(elevation(native,40,255),900)
 })
 
 function stubSlope(t,onLine=false) {

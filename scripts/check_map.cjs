@@ -6,9 +6,9 @@ const { chromium } = require('playwright-core')
 const publicCount = require('../data/spots.json').length
 const url = process.argv[2]
 
-// 从地图截图抽样。两处矩形在固定视角下均远离模型，第一处是曾出现山脊拖影的西侧。
+// 1680×940 北京全貌。东灵山现位于约 (299,349)，检测其西侧与房山外缘，另查北侧。
 async function checkMask(page) {
-  const shot = await page.screenshot()
+  const shot = await page.screenshot({path:process.env.MAP_MASK_SCREENSHOT})
   const {outside,inside} = await page.evaluate(async data => {
     const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,'+data)).blob())
     const ctx = new OffscreenCanvas(bitmap.width,bitmap.height).getContext('2d')
@@ -22,7 +22,8 @@ async function checkMask(page) {
       }
       return colored/(w*h)
     }
-    return {outside:count(175,340,172,90)+count(504,76,214,36),inside:count(596,394,132,102)}
+    return {outside:count(32,294,172,90)+count(16,394,126,222)+count(504,76,214,36),
+      inside:count(596,394,132,102)}
   },shot.toString('base64'))
   assert.ok(outside<0.004,'区外出现残影 '+outside)
   assert.ok(inside>0.94,'模型未加载 '+inside)
@@ -74,6 +75,17 @@ async function run() {
       })
       await page.waitForTimeout(300)
     }
+    async function overview() {
+      await button('北京全貌').click()
+      // 返回北京全貌的缩放跨度小于 4 级时会经过 450 ms 动画。
+      // 等局部视角退出、全貌标注重排后再核对截图。
+      await page.waitForFunction(() => {
+        const status = document.querySelector('.map-status')?.innerText
+        return status?.includes('本地卫星底图') && !status.includes('加载中') &&
+          [...document.querySelectorAll('.region-map .marker:not(.selected)')].every(el=>el.classList.contains('dot-only'))
+      })
+      await settled()
+    }
     await page.goto(url+'?spot=1&at=2026-12-22T09:17&mode=3d',{waitUntil:'domcontentloaded'})
     await button('重试高清影像').waitFor()
     await settled()
@@ -124,8 +136,7 @@ async function run() {
     assert.equal(imagery,1,'缩放时重新下载了整份本地底图')
     assert.equal(await button('三维地形').getAttribute('aria-pressed'),'true')
     console.log('PASS 三维近景放大、坏图重连恢复、缩小和拖动，保留机位与规划时间并复用底图')
-    await button('京津冀全貌').click()
-    await settled()
+    await overview()
     await checkMask(page)
     console.log('PASS 本地底图和高程优先，断网重试恢复高清，东灵山返回全貌区外无拖影')
     await button('空间分析').click()
@@ -167,13 +178,12 @@ async function run() {
       const hit = document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)
       return el.contains(hit) ? [] : [el.title+' 被 '+(hit?.closest('.marker')?.title || hit?.className || '视口边缘')+' 遮挡']
     })),[])
-    for (const name of ['东灵山','箭扣长城','景山公园万春亭','盘山']) {
+    for (const name of ['东灵山','箭扣长城','景山公园万春亭','北京古观象台']) {
       const p = await pins.filter({hasText:name}).boundingBox()
       await page.mouse.click(p.x+p.width/2,p.y+p.height/2)
       await page.locator('.detail h2').filter({hasText:name}).waitFor()
       await button('关闭机位详情').click()
-      await button('京津冀全貌').click()
-      await settled()
+      await overview()
     }
     assert.deepEqual(errors,[])
     console.log(`PASS 三维全貌 ${publicCount} 个机位中心均命中，四处密集机位实际点击无误选`)

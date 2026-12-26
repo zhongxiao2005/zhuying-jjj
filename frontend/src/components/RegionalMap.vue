@@ -5,6 +5,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { ScanSearch, Camera, Crosshair, MapPinned, Minus, Plus, Map as MapIcon, Mountain, Ruler } from '@lucide/vue'
 import { addNightlights, initRegionalLayers, refreshZones, syncDaily, syncRegionalLayers, syncSector, regionAt, sightReason } from '../regionalLayers.js'
+import { beijingCenter as center, beijingBounds, placeLabels } from '../beijing.js'
 import daily from '../preview/daily.json'
 import { extraPanoramas, hasPanorama } from '../preview/panoramas.js'
 import { eoxCredit, imageryEvents, retrySatellite } from '../clippedTiles.js'
@@ -72,10 +73,9 @@ const base = computed(() => !is3D.value ? (streetError.value ? '路网分块读�
   detailMissing.value ? '部分高清影像未载入' : '卫星底图 · ArcGIS 细节')
 const missing = new Map()
 const exaggeration = ref(1)
-const center = { lng: 116.6, lat: 39.4 }
 const dem = {
   type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 14,
-  bounds: [113, 36, 120, 43],
+  bounds: beijingBounds,
   tiles: ['jjj-dem://{z}/{x}/{y}'],
   attribution: '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen · USGS · NOAA</a>',
 }
@@ -86,12 +86,6 @@ const volume = cloudVolume(rim, notify, project => { projectColumn.value = proje
 const flatClose = ref(false)
 const volumeClose = ref(false)
 const cloudClose = computed(() => props.cloudOverlay?.layer === 'volume' ? volumeClose.value : flatClose.value)
-const cities = [
-  ['北京',116.4,39.904], ['天津',117.2,39.12], ['石家庄',114.51,38.04],
-  ['承德',117.95,40.96], ['张家口',114.88,40.81], ['秦皇岛',119.59,39.94],
-  ['唐山',118.18,39.63], ['廊坊',116.68,39.53], ['保定',115.47,38.87],
-  ['沧州',116.84,38.30], ['衡水',115.67,37.74], ['邢台',114.5,37.07], ['邯郸',114.49,36.61],
-]
 let map, timer, observer, terrainErrors = 0, lastView
 let atHome = true, overviewZoom = 0, angle = terrainAngle()
 let pendingPoint, pendingFocus = false
@@ -330,7 +324,7 @@ function inspectPoint(e) {
   const lng = +e.lngLat.lng.toFixed(5)
   const lat = +e.lngLat.lat.toFixed(5)
   const region = regionAt(lng, lat)
-  if (!region) return notify('请在京津冀行政边界内选点')
+  if (!region) return notify('请在北京行政边界内选点')
   const height = map.queryTerrainElevation([lng, lat])
   const elevation = height == null ? 0 : Math.round(height / (map.getTerrain()?.exaggeration || 1))
   cancelInspect()
@@ -370,11 +364,14 @@ function showNames() {
       : [[0,16],[0,-17],[0,28],[32,0],[-32,0],[0,-28],
         [36,-18],[-36,-18],[36,18],[-36,18],[48,0],[-48,0],[0,43],[0,-43],[40,32],[-40,-32]]
     const halfWidth = el.textContent.length * 7 + (measured ? 20 : 0)
-    const [dx,dy] = offsets.find(([u,v]) =>
+    const place = offsets.find(([u,v]) =>
       !dots.some((p,i) => Math.abs(p.x-x-u) < halfWidth+(pins[i].pano ? 20 : 10) &&
         Math.abs(p.y-y-v) < (pins[i].pano ? 25 : 15)) &&
       !used.some(p => Math.abs(p.x-x-u) < (measured ? halfWidth+p.halfWidth+4 : 38) &&
-        Math.abs(p.y-y-v) < (measured ? 22 : 16))) ?? (measured ? [0,-18] : offsets[0])
+        Math.abs(p.y-y-v) < (measured ? 22 : 16)))
+    el.style.visibility = place ? '' : 'hidden'
+    if (!place) continue
+    const [dx,dy] = place
     const old = label.getOffset()
     if (dx !== old.x || dy !== old.y) label.setOffset([dx,dy])
     used.push({x:x+dx, y:y+dy, halfWidth})
@@ -391,7 +388,7 @@ function showNames() {
     if (!hide) used.push(p)
   }
   if (cloudPeak) {
-    // 地形旋转后重新避让机位和市名。密集区域只留下定位环，不挡住已有标记。
+    // 地形旋转后重新避让机位和地名。密集区域只留下定位环，不挡住已有标记。
     const {x,y} = map.project(cloudPeak.getLngLat())
     const offsets = [[0,-25],[0,25],[65,0],[-65,0],[55,-24],[-55,-24],[55,24],[-55,24]]
     const place = offsets.find(([u,v]) => x+u > 55 && x+u < container.value.clientWidth-55 &&
@@ -412,7 +409,7 @@ function syncSpots() {
   const previous = new Map(pins.map(pin => [pin.spot, pin]))
   pins.length = 0
   const items = props.spot?.temporary ? [props.spot, ...props.spots] : [...props.spots]
-  // 独立街景点在城区级别展开，全貌只展示正式机位，避免遮住北京和附近机位。
+  // 独立街景点在城区级别展开，全貌只展示正式机位，避免遮住市中心机位。
   if (!props.picking && props.showExtras && closeView.value) items.push(...extraPanoramas)
   for (const spot of items) {
     const pin = previous.get(spot)
@@ -651,7 +648,7 @@ watch([ready, showDaily], async ([loaded, show], _, cleanup) => {
 })
 
 function addSatellite() {
-  const common = { type:'raster', tileSize:256, bounds:[113.4,36,119.95,42.7] }
+  const common = { type:'raster', tileSize:256, bounds:beijingBounds }
   map.addSource('local-image', {
     ...common, maxzoom:12, tiles:['jjj://local/{z}/{x}/{y}'],
     attribution:eoxCredit,
@@ -746,7 +743,7 @@ function loadError(event) {
 onMounted(() => {
   try {
     map = new MapLibreMap({
-      container: container.value, center: [center.lng,center.lat], zoom: 6, maxZoom: 18,
+      container: container.value, center: [center.lng,center.lat], zoom: 7, maxZoom: 18,
       renderWorldCopies: false, maxPitch: 0, dragRotate: false, touchPitch: false,
       pixelRatio: Math.min(props.recovery ? 1 : 1.25, devicePixelRatio), fadeDuration: 0,
       maxCanvasSize: props.recovery ? [2048,1536] : [3072,2160],
@@ -786,7 +783,7 @@ onMounted(() => {
     addVectorMaps(map)
     syncRegionalLayers(map, props.layers, props.sightSpot)
     if (props.sector) syncSector(map, props.spot, props.sector)
-    for (const [name,lng,lat] of cities) {
+    for (const [name,lng,lat] of placeLabels) {
       const el = document.createElement('span')
       el.textContent = name
       el.className = 'city-label'
@@ -817,7 +814,7 @@ onMounted(() => {
       syncTerrain(); syncLight(); syncDirections()
     })
     function remember() {
-      closeView.value = map.getZoom() >= 8
+      closeView.value = !atHome && map.getZoom() >= 9
       flatClose.value = map.getZoom() >= cloudZoomLimit
       volumeClose.value = volumeFade(map) <= 0
       cityView.value = map.getZoom() >= 12
@@ -834,7 +831,8 @@ onMounted(() => {
       labelLayout.moveEnd(event)
       if (event.orbit) return
       const {lng,lat} = map.getCenter()
-      const x = Math.min(120, Math.max(113.3, lng)), y = Math.min(42.85, Math.max(35.9, lat))
+      const [west,south,east,north] = beijingBounds
+      const x = Math.min(east, Math.max(west, lng)), y = Math.min(north, Math.max(south, lat))
       if (Math.abs(lng-x) + Math.abs(lat-y) > 0.0001) map.easeTo({center:[x,y],duration:220})
     })
     if (pendingFocus) focus()
@@ -911,7 +909,7 @@ onUnmounted(() => map?.remove())
     <button :aria-pressed="is3D" :disabled="!ready" @click="is3D = true"><Mountain />三维地形</button>
   </div>
   <div v-if="inspecting" class="glass inspect-tip">
-    在京津冀范围内单击探查 <button @click="cancelInspect">取消</button>
+    在北京范围内单击探查 <button @click="cancelInspect">取消</button>
   </div>
   <details v-if="layers.nightlights && !picking && !inspecting" class="glass night-key" :open="!compactLegend" aria-label="卫星夜光图例">
     <summary v-show="compactLegend">卫星夜光图例</summary>
@@ -962,7 +960,7 @@ onUnmounted(() => map?.remove())
       :aria-pressed="inspecting" @click="toggleInspect">
       <ScanSearch />探查
     </button>
-    <button class="tool-named" title="回到京津冀全貌" aria-label="京津冀全貌" @click="fit()"><MapPinned /><span>全貌</span></button>
+    <button class="tool-named" title="回到北京全貌" aria-label="北京全貌" @click="fit()"><MapPinned /><span>全貌</span></button>
     <button class="tool-named" :title="spot ? '回到选中机位' : '先选择一个机位'" aria-label="定位当前机位" :disabled="!spot" @click="focus"><Crosshair /><span>定位</span></button>
     <button title="放大" aria-label="放大" @click="zoom(1)"><Plus /></button>
     <button title="缩小" aria-label="缩小" @click="zoom(-1)"><Minus /></button>

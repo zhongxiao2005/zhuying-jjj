@@ -1,4 +1,4 @@
-"""从 World Bank Light Every Night 的开放栅格生成京津冀夜光月合成。
+"""从 World Bank Light Every Night 的开放栅格生成北京夜光月合成。
 
 输入为 Suomi NPP VIIRS DNB 的每轨观测及 vflag。输出为有条件筛选的
 月内逐夜辐亮度中位数，并非 EOG 官方月合成或地面 Bortle 等级。
@@ -49,7 +49,7 @@ DATA_LIMIT = 750_000_000  # 限制原始文件缓存总量，禁止读取整幅�
 
 def region_grid():
     features = json.loads(REGIONS.read_text(encoding="utf-8"))["features"]
-    geom = next(f["geometry"] for f in features if f["properties"]["name"] == "京津冀")
+    geom = next(f["geometry"] for f in features if f["properties"]["name"] == "北京")
     xy = np.array([xy for polygon in geom["coordinates"] for xy in polygon[0]])
     west, south = np.floor(xy.min(axis=0) * RES).astype(int).tolist()
     east, north = np.ceil(xy.max(axis=0) * RES).astype(int).tolist()
@@ -120,7 +120,7 @@ class PublicArchive:
         return data
 
     def swaths(self, local_date):
-        # 京津冀凌晨过境对应 UTC 前一天。筛选北京时间 00:00–03:59 起始的夜轨分段。
+        # 北京凌晨过境对应 UTC 前一天。筛选北京时间 00:00–03:59 起始的夜轨分段。
         utc = local_date - timedelta(days=1)
         prefix = f"npp_{utc:%Y%m}/SVDNB_npp_d{utc:%Y%m%d}_t1"
         listing = ElementTree.fromstring(self.read(prefix))
@@ -279,7 +279,7 @@ def write_tif(path, data, nodata, band):
         dst.write(data, 1)
         dst.set_band_description(1, band)
         dst.update_tags(source=CREDIT, source_url=REGISTRY, period="2025-12 Asia/Shanghai",
-                        method="Median of eligible nightly means, masked to Jing-Jin-Ji")
+                        method="Median of eligible nightly means, masked to Beijing")
 
 
 def write_overlay(light, counts, bounds):
@@ -367,7 +367,7 @@ def save(light, counts, records, archive):
     write_json(artifact("-checks.json"), summary)
     downloaded = datetime.fromtimestamp((archive.cache / next(iter(archive.used))).stat().st_mtime, BJ)
     metadata = {
-        "title": "京津冀 VIIRS 逐夜辐亮度中位数（12 月 5–31 日）", "period": "2025-12",
+        "title": "北京 VIIRS 逐夜辐亮度中位数（12 月 5–31 日）", "period": "2025-12",
         "timezone": "Asia/Shanghai", "satellite": "Suomi NPP VIIRS DNB", "units": UNITS,
         "attribution": CREDIT, "source": REGISTRY, "quality_reference": DOC,
         "license_as_listed": "World Bank Open Database License (ODbL)",
@@ -375,7 +375,7 @@ def save(light, counts, records, archive):
         "archive_accessed": downloaded.date().isoformat(),
         "method": "选取北京时间 2025 年 12 月 5–31 日每天 00:00–03:59 开始的夜轨切片，仅保留晴空、无月光、夜间、无杂散光且没有闪电或高能粒子标记的可用观测。重叠轨道先按夜取均值，再对当月有效夜取中位数。",
         "limitations": "北京时间 12 月 1–4 日无轨道清单，未补值。单月历史卫星向上辐亮度，非地面天空亮度或 Bortle 实测，非实时。未校正雪、气溶胶、火点、临时照明或视角影响。低值可能受噪声影响。少于 3 个有效夜的像元需谨慎使用。",
-        "mask": "项目 DataV 京津冀外轮廓，按像元中心裁剪",
+        "mask": "项目 DataV 北京外轮廓，按像元中心裁剪",
         "mask_file_sha256": digest(REGIONS), "width": WIDTH, "height": HEIGHT,
         "crs": "EPSG:4326", "bounds_wsen": bounds, "pixels_per_degree": RES,
         "binary": {"order": "row-major north to south, west to east",

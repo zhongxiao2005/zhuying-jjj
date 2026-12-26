@@ -1,4 +1,4 @@
-"""按经纬度查询京津冀 VIIRS 历史月合成。仅使用标准库，原始观测不换算 Bortle。"""
+"""按经纬度查询北京 VIIRS 历史月合成。仅使用标准库，原始观测不换算 Bortle。"""
 from copy import deepcopy
 from functools import lru_cache
 import gzip
@@ -17,7 +17,7 @@ MANIFEST = DATA / f"{NAME}.json"
 RASTER = DATA / f"{NAME}.bin.gz"
 IMAGE = ROOT / f"frontend/public/nightlights/{NAME}.png"
 # 校验元数据本身，防止损坏的范围或像素尺寸导致位置错配。文本按 LF 校验。
-MANIFEST_SHA256 = "fa484dfe834956b4fe739cdd24a1a74a1b8a8b811284bf13a4738df344c5ba98"
+MANIFEST_SHA256 = "c698c5bd9e961df76f776e34a6b6a16377a0d186ad22f97334d856ea33bacbde"
 LOG = logging.getLogger(__name__)
 
 
@@ -74,7 +74,7 @@ def metadata():
     result["available"] = True
     result["period_reason"] = (
         "北京时间 2025 年 12 月 1–4 日缺轨道清单，使用 5–31 日数据，"
-        "其中 18 夜在京津冀有合格像元。不同地点的有效观测夜数不同。"
+        "其中 18 夜在原始覆盖范围内有合格像元。不同地点的有效观测夜数不同。"
     )
     result["low_sample_threshold"] = 3
     ready = _image_ready(_stamp(IMAGE), info["sha256"][IMAGE.name])
@@ -101,7 +101,7 @@ def sample(lng, lat):
         return result
     index = row * width + col
     nights = raw[width * height * 4 + index]
-    if nights == 255:  # 外接框内但在京津冀轮廓以外。
+    if nights == 255:  # 外接框内但在源数据轮廓以外。
         return result
     value, = struct.unpack_from("<f", raw, index * 4)
     if not nights or not math.isfinite(value):

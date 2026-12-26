@@ -1,5 +1,5 @@
 import { resolveCloud } from './cloudFrames.js'
-import regions from './preview/regions.json' with { type:'json' }
+import { beijing } from './beijing.js'
 import { regionAt } from './regionalLayers.js'
 import { hour } from './time.js'
 
@@ -8,8 +8,8 @@ const frameStats = new WeakMap()
 const bands = ['low', 'mid', 'high']
 const layers = ['total', ...bands, 'layers', 'ir']
 
-// 与 regionAt 使用同一京津冀外轮廓。用各边的包围盒快速排除不可能跨界的相邻格点。
-const edgeBoxes = regions.features[3].geometry.coordinates.flat().flatMap(ring =>
+// 与 regionAt 使用同一北京外轮廓。用各边的包围盒快速排除不可能跨界的相邻格点。
+const edgeBoxes = beijing.geometry.coordinates.flat().flatMap(ring =>
   ring.slice(1).map(([x, y], i) => {
     const [u, v] = ring[i]
     return { west:Math.min(x, u), east:Math.max(x, u), south:Math.min(y, v), north:Math.max(y, v) }

@@ -18,16 +18,24 @@ def test_seed_coverage_and_profile_metadata():
     assert data["radius_m"] == 50_000 and data["step_deg"] == 0.5
     assert data["rings"][0]["zoom"] == 14
     ids = {s["id"] for s in SPOTS}
-    assert set(range(1, 32)) <= ids and len(ids) == len(SPOTS)
+    assert ids == {1, 3, 4, 5, 6, 7, 27, 28, 29, *range(32, 53)} and len(ids) == len(SPOTS)
     assert set(data["spots"]) == {str(sid) for sid in ids}
     for spot in SPOTS:
         profile = h.get_horizon(spot)
         assert profile["nominal_elevation"] == spot["elevation"]
         assert profile["delta_m"] == pytest.approx(profile["dem_elevation"] - spot["elevation"])
-        assert len(profile["angles"]) == profile["complete_directions"] == 720
-        assert all(-90 < a < 90 for a in profile["angles"])
+        assert len(profile["angles"]) == 720
+        expected = {49: 509, 50: 715, 52: 702}.get(spot["id"], 720)
+        assert profile["complete_directions"] == expected
+        assert sum(a is not None for a in profile["angles"]) == expected
+        assert all(-90 < a < 90 for a in profile["angles"] if a is not None)
         distances = data["spots"][str(spot["id"])]["distances_m"]
-        assert len(distances) == 720 and all(0 < d <= 50_000 for d in distances)
+        assert len(distances) == 720 and all(0 < d <= 50_000 for d in distances if d is not None)
+        assert all((a is None) == (d is None) for a, d in zip(profile["angles"], distances))
+        for i, angle in enumerate(profile["angles"]):
+            if angle is None:
+                status = h.visibility_at(profile, i * profile["step_deg"], 30)
+                assert status["status"] == "unknown" and status["visible"] is status["blocked"] is None
         assert "建筑" in profile["note"] and "树木" in profile["note"]
     # 东灵山的示意坐标不在标称海拔的山顶，不能用峰顶高度代替现场栅格。
     assert h.get_horizon(SPOTS[0])["delta_m"] < -1000
@@ -73,6 +81,11 @@ def test_visibility_edges_for_each_public_spot(day):
     second = timedelta(seconds=1)
     for spot in SPOTS:
         window = h.terrain_window(spot, day)
+        if window["first_visible"] is None or window["last_visible"] is None:
+            assert h.get_horizon(spot)["complete_directions"] < 720
+            assert (window["first_visible"] is None) == (window["delay_minutes"] is None)
+            assert (window["last_visible"] is None) == (window["advance_minutes"] is None)
+            continue
         dawn, first, last, dusk = (
             datetime.fromisoformat(window[key])
             for key in ("open_sunrise", "first_visible", "last_visible", "open_sunset")
@@ -121,9 +134,9 @@ def test_missing_sector_across_north_does_not_poison_exact_neighbors():
 
 
 def test_mountain_dip_and_calendar_boundaries():
-    spot = SPOTS[7]
+    spot = next(s for s in SPOTS if s["id"] == 3)
     profile = h.get_horizon(spot)
-    assert profile["dem_elevation"] > 1500 and profile["open_horizon_deg"] < -1
+    assert profile["dem_elevation"] > 1400 and profile["open_horizon_deg"] < -1
     # 山下地形即使低于地球切线，也不能推算出更早的首露或更迟的末见。
     unobstructed = {**profile, "angles": (-10,) * 720}
     for day in (date(1901, 1, 1), date(1986, 5, 4), date(2024, 2, 29),

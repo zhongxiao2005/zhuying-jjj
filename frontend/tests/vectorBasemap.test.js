@@ -80,7 +80,7 @@ test('地址错误、区外块、未收录块均不读取实体', async t => {
   // 原始区界外仍有数据的块，应先按项目边界排除。
   assert.deepEqual(await read('streets/11/1694/789'), {data:null})
   assert.equal(globalThis.fetch.mock.callCount(), 0)
-  assert.deepEqual(await read('buildings/12/3338/1598'), {data:null})
+  assert.deepEqual(await read('buildings/12/3363/1550'), {data:null})
   assert.deepEqual(globalThis.fetch.mock.calls.map(c => c.arguments[0]), ['/buildings/index.json'])
 })
 

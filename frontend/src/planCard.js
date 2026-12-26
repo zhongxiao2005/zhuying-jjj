@@ -112,7 +112,7 @@ export function planCardData(draft, forecast, now = Date.now()) {
   const time = stamp(ms)
   return {
     name:stationName(spot), time, theme, targetAz, sunAz:sun?.azimuth ?? null, moonAz:moon?.azimuth ?? null, issued:stamp(now),
-    filename:'逐影京津冀-' + time.replaceAll(/[-:]/g,'').replace(' ','-') + '.png',
+    filename:'逐影北京-' + time.replaceAll(/[-:]/g,'').replace(' ','-') + '.png',
     sections:[
       {title:'取景方向', lines:[targetLine, angle('太阳',sun), angle('月亮',moon),
         targetAz != null && finite(draft.height) ? '目标离地 ' + draft.height + ' 米' +
@@ -207,7 +207,7 @@ export function drawPlanCard(canvas, data) {
       y += Math.ceil(size * 1.45)
     }
   }
-  text('逐影京津冀    /    拍摄计划', 30, gold, 64, 952, true)
+  text('逐影北京    /    拍摄计划', 30, gold, 64, 952, true)
   y += 12
   text(data.name, 58, white, 64, 952, true)
   text(data.time + '   ·   北京时间   ·   ' + data.theme, 35, muted)

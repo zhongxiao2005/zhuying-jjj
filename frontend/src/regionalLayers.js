@@ -1,11 +1,9 @@
-import regions from './preview/regions.json' with { type: 'json' }
+import { beijing } from './beijing.js'
+import zoneData from '../../data/zones.json' with { type:'json' }
 import daily from './preview/daily.json' with { type: 'json' }
 import { endpoint } from './directions.js'
 import { request } from './api.js'
 
-// DataV GeoAtlas 的京、津、冀省级轮廓（示意）。第 4 个要素由河北外缘和天津海岸拼成，
-// 用完整外轮廓给遮罩挖孔，避免三份简化边界拼接处出现黑缝。
-const [beijing, tianjin, hebei, outline] = regions.features
 const collection = features => ({ type: 'FeatureCollection', features })
 const feature = (type, coordinates, properties = {}) => ({
   type: 'Feature', properties, geometry: { type, coordinates },
@@ -36,27 +34,19 @@ function covers({geometry}, lng, lat) {
 
 // 仅用于地图选点，已有机位的行政归属沿用目录，不能按简化轮廓自动改写。
 export function regionAt(lng, lat) {
-  // 先按遮罩外缘判断。省级轮廓单独简化后有小缝，京津以外的区内点统一归河北。
-  if (!Number.isFinite(lng) || !Number.isFinite(lat) || !covers(outline,lng,lat)) return null
-  for (const region of [beijing, tianjin]) {
-    if (covers(region,lng,lat)) return region.properties.name
-  }
-  return hebei.properties.name
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null
+  return covers(beijing,lng,lat) ? beijing.properties.name : null
 }
 
 // 地图点选、手输坐标、恢复计划沿用同一个范围与过近检查。精确距离由 PostGIS 复核。
 export function targetProblem(spot, point) {
-  if (!regionAt(point?.lng, point?.lat)) return '请在京津冀范围内选择目标'
+  if (!regionAt(point?.lng, point?.lat)) return '请在北京范围内选择目标'
   const delta = Math.hypot((point.lng-spot.lng)*Math.cos(point.lat*Math.PI/180),point.lat-spot.lat)
   return delta < 0.00001 ? '请选离机位更远的目标' : ''
 }
 
 // 光污染范围仅用于演示，圆心和半径（公里）沿用示例图层。
-const zones = [
-  [116.4, 39.9, 32, '#ff6245'], [117.2, 39.1, 28, '#ff6245'], [114.5, 38.04, 23, '#ff6245'],
-  [116.1, 40.74, 32, '#38bdf8'], [117.0, 41.95, 48, '#38bdf8'], [114.9, 39.95, 31, '#38bdf8'],
-  [116.81, 39.53, 22, '#ffb541'],
-].map(([lng, lat, km, color]) => {
+const zones = zoneData.filter(({lng,lat}) => regionAt(lng,lat)).map(({lng,lat,km,color}) => {
   const ring = []
   for (let i = 0; i < 64; i++) {
     const angle = i * Math.PI / 32
@@ -69,11 +59,11 @@ const zones = [
 
 export function initRegionalLayers(map) {
   const world = [[-180, -85.05], [180, -85.05], [180, 85.05], [-180, 85.05], [-180, -85.05]]
-  const holes = outline.geometry.coordinates.map(([ring]) => ring.slice().reverse())
-  // 底色仅铺在京津冀，断网或省界关闭时也能看见轮廓。
-  map.addSource('borders', { type: 'geojson', data: collection([outline, beijing, tianjin]) })
+  const holes = beijing.geometry.coordinates.map(([ring]) => ring.slice().reverse())
+  // 底色仅铺在北京，断网或北京市界关闭时也能看见轮廓。
+  map.addSource('borders', { type: 'geojson', data: collection([beijing]) })
   map.addLayer({
-    id: 'region-land', type: 'fill', source: 'borders', filter: ['==', ['get', 'name'], '京津冀'],
+    id: 'region-land', type: 'fill', source: 'borders',
     paint: { 'fill-color': '#294559' },
   }, 'image')
 
@@ -112,7 +102,7 @@ export function initRegionalLayers(map) {
   // 所有贴地层和裁剪层须在同一个地形纹理栈内。circle 会分割纹理栈，
   // 让裁剪只作用于后半层，露出区外山影，也让每块地形多分配一份纹理。
   map.addSource('region-mask', {
-    type: 'geojson', data: feature('Polygon', [world, ...holes]), attribution: '省界示意 © DataV GeoAtlas',
+    type: 'geojson', data: feature('Polygon', [world, ...holes]), attribution: '北京市界示意 © DataV GeoAtlas',
   })
   map.addLayer({
     id: 'region-mask', type: 'fill', source: 'region-mask',

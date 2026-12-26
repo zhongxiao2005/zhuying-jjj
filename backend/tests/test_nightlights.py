@@ -32,8 +32,8 @@ def test_period_and_spatial_coverage():
     checks = _read("-checks.json")
     size = info["width"] * info["height"]
     nights = gzip.decompress(nl.RASTER.read_bytes())[4 * size:]
-    assert size - nights.count(255) == checks["pixels_inside"] == 1_311_269
-    assert checks["pixels_inside"] - nights.count(0) == checks["pixels_valid"] == 1_278_565
+    assert size - nights.count(255) == checks["pixels_inside"] == 99_956
+    assert checks["pixels_inside"] - nights.count(0) == checks["pixels_valid"] == 99_582
     assert [nights.count(n) for n in range(32)] == checks["night_histogram"]
     assert info["valid_fraction"] == pytest.approx(checks["pixels_valid"] / checks["pixels_inside"])
     # API 返回的字典可以安全附加字段，不能改掉下一次取值依赖的内存缓存。
@@ -57,17 +57,15 @@ def test_camera_points_agree_with_raw_cog_checks():
         assert actual["quality"] == ("low" if expected["nights"] < 3 else "valid")
     assert nl.sample(116.397888, 39.900977)["radiance"] == 148.66367
     assert nl.sample(115.50, 39.98)["radiance"] == 0.46729
-    # 仅复算两处新增机位原始轨道中的目标像元，均有 10 个有效夜。
-    assert checks["唐山南湖·丹凤朝阳广场"] == {"column": 1125, "row": 725, "nights": 10, "radiance": 20.443}
-    assert checks["廊坊隆福寺广场"] == {"column": 761, "row": 741, "nights": 10, "radiance": 9.87077}
+    assert checks[points[-1]["name"]] == {"column": 141, "row": 126, "nights": 12, "radiance": 1.1542}
 
 
 @pytest.mark.parametrize("lng,lat,quality,nights", [
-    (117.72083333, 42.5875, "missing", 0),  # 研究区内 0 个有效夜
-    (117.725, 42.58333333, "low", 1),
-    (117.72916667, 42.58333333, "low", 2),
-    (117.72916667, 42.59583333, "valid", 3),
-    (113.4625, 42.62083333, "outside", None),  # 外接框内，行政轮廓外
+    (116.73333333, 40.78333333, "missing", 0),
+    (116.70833333, 40.84583333, "low", 1),
+    (116.70416667, 40.84583333, "low", 2),
+    (116.7125, 40.83333333, "valid", 3),
+    (117.2, 39.5, "outside", None),  # 外接框内，行政轮廓外
     (121.47, 31.23, "outside", None),
     (float("nan"), 39.9, "outside", None),
 ])
@@ -79,9 +77,9 @@ def test_quality_flags(lng, lat, quality, nights):
 
 
 def test_grid_edges_do_not_average_adjacent_cells():
-    boundary = 117.725 + 0.5 / 240
-    assert nl.sample(boundary - 1e-8, 42.58333333)["nights"] == 1
-    assert nl.sample(boundary + 1e-8, 42.58333333)["nights"] == 2
+    boundary = 116.70833333333333 + 0.5 / 240
+    assert nl.sample(boundary - 1e-8, 40.84583333333333)["nights"] == 1
+    assert nl.sample(boundary + 1e-8, 40.84583333333333)["nights"] == 2
 
 
 @pytest.mark.parametrize("attribute", ["MANIFEST", "RASTER", "IMAGE"])

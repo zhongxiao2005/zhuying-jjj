@@ -67,7 +67,7 @@ def spots(region: str | None = Query(None, max_length=20, pattern=r"^[^\x00]*$")
     return spatial.list_spots(region, theme, max_bortle, _bounds(bbox) if bbox is not None else None)
 
 
-@router.post("", status_code=201, summary="新增京津冀机位，地区按坐标自动判定")
+@router.post("", status_code=201, summary="新增北京机位，地区按坐标自动判定")
 def create_spot(spot: NewSpot):
     return spatial.insert_spot(spot.model_dump())
 
@@ -89,7 +89,7 @@ def _beijing(at):
     return instant
 
 
-@router.get("/nightlights", summary="京津冀 VIIRS 夜光月合成数据来源、范围和图例")
+@router.get("/nightlights", summary="北京 VIIRS 夜光月合成数据来源、范围和图例")
 def nightlight_metadata():
     return nightlights.metadata()
 
@@ -151,7 +151,7 @@ def _window(spot, anchor, result):
             "nightlight": nightlights.sample(spot["lng"], spot["lat"])}
 
 
-@router.post("/preview", summary="预览任意京津冀取景点，不写入机位库")
+@router.post("/preview", summary="预览任意北京取景点，不写入机位库")
 def preview(point: Preview):
     """使用精确位置在本机计算天文时刻。仅在线查询时向天气服务提供约公里级位置。"""
     spot = point.model_dump(exclude={"at", "online"})
@@ -179,7 +179,7 @@ def _access(spot):
 
 # 固定路径必须注册在 /{spot_id} 前面。
 @router.get("/compare", summary="在同一个北京时间整点对比 2 至 3 个机位")
-def compare(ids: str = Query(max_length=50, description="例如 1,2,3"), at: datetime | None = None,
+def compare(ids: str = Query(max_length=50, description="例如 1,3,4"), at: datetime | None = None,
             start: datetime | None = None):
     """start 与详情的 at 同为时间轴起点。at 选择其后 48 小时内的整点，省略时取起点。
 

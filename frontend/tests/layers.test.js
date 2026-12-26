@@ -51,7 +51,7 @@ function stubRaster(t, decode) {
 test('坐标输入、点选与计划恢复使用相同的区内和距离限制', () => {
   const origin = {lng:115.5,lat:39.98}
   for (const point of [null, {}, {lng:'115.52',lat:39.97}, {lng:110,lat:39.97}])
-    assert.match(targetProblem(origin,point),/京津冀/)
+    assert.match(targetProblem(origin,point),/北京/)
   assert.match(targetProblem(origin,origin),/更远/)
   assert.match(targetProblem(origin,{lng:115.500001,lat:39.98}),/更远/)
   assert.equal(targetProblem(origin,{lng:115.52,lat:39.97}),'')
@@ -128,6 +128,9 @@ test('重连后同步分区和统计，忽略无效观测和已取消的旧响�
   const first = refreshZones(map,old.signal)
   old.abort()
   const {period, units, zones} = JSON.parse(readFileSync(new URL('../../data/nightlights/viirs-202512-zones.json',import.meta.url)))
+  assert.equal(original.features.length,3)
+  assert.deepEqual(zones.map(z=>z.id),[1,4,7])
+  for (const {lng,lat} of zones) assert.equal(regionAt(lng,lat),'北京')
   const features = zones.map(({id,name,median,cells,usable},i) => ({
     ...original.features[i], properties:{id,name,observation:{period,units,median,cells,usable}},
   }))
@@ -137,8 +140,8 @@ test('重连后同步分区和统计，忽略无效观测和已取消的旧响�
     return Response.json({features})
   })
   const rows = await refreshZones(map,signal)
-  assert.equal(rows.length,7)
-  assert.equal(rows[0].observation.median,21.12)
+  assert.equal(rows.length,zones.length)
+  assert.equal(rows[0].observation.median,zones[0].median)
   pending.resolve(Response.json(original))
   assert.deepEqual(await first,[])
   assert.deepEqual(source.data.features,features)
@@ -217,25 +220,25 @@ test('机位与目标坐标变化时目标视线同步更新，清空目标后�
   assert.equal(map.getLayer('sight').layout.visibility, 'none')
 })
 
-test('26 个统一偏移目标只保留名称，旧接口未标记的演示坐标也不画线', () => {
+test('30 个内置机位全部位于市内，旧接口未标记的统一偏移目标也不画线', () => {
   const spots = JSON.parse(readFileSync(new URL('../../data/spots.json', import.meta.url), 'utf8'))
   const peaks = JSON.parse(readFileSync(new URL('../../data/peaks.json', import.meta.url), 'utf8'))
-  assert.equal(peaks.length, 26)
-  for (const target of peaks) {
-    const spot = spots.find(s => s.target_peak_id === target.id)
+  assert.equal(spots.length,30)
+  assert.equal(peaks.length,9)
+  for (const spot of spots) {
+    assert.equal(regionAt(spot.lng,spot.lat),'北京',spot.name)
+    assert.equal(spot.region,'北京')
+    if (spot.target_peak_id == null) continue
+    const target = peaks.find(p=>p.id===spot.target_peak_id)
+    assert.ok(target)
     assert.ok(Math.abs(target.lng - spot.lng - 0.04) < 1e-8)
     assert.ok(Math.abs(target.lat - spot.lat - 0.025) < 1e-8)
     assert.equal(target.elevation, spot.elevation)
     for (const approximate of [true, undefined]) {
-      const reason = sightReason({ ...spot, target_peak: { ...target, approximate } })
+      const reason = sightReason({ ...spot, target_peak:{ ...target, approximate } })
       assert.match(reason, /演示坐标/)
       assert.ok(reason.includes(target.name))
     }
-  }
-  for (const [id, region] of [[2, '北京'], [20, '天津']]) {
-    const spot = spots.find(s => s.id === id)
-    assert.notEqual(regionAt(spot.lng, spot.lat), region)
-    assert.equal(spot.region, region)
   }
 })
 

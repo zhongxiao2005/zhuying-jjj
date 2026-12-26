@@ -12,7 +12,7 @@ UNKNOWN = {"difficulty": "未知", "basis": "unknown", "score": None}
 
 
 def test_unconfirmed_sites_have_no_access_score(client):
-    for ids in ("9,1,2", "16,18", "30,31"):
+    for ids in ("1,32,33", "51,52"):
         items = read(client, "spots/compare", ids=ids)["items"]
         assert [item["id"] for item in items] == list(map(int, ids.split(",")))
         for item in items:
@@ -54,11 +54,11 @@ def test_missing_difficulty_is_not_scored_as_moderate(catalog):
 
 def test_custom_spot_uses_its_own_difficulty_and_guide_only_affects_last_axis(client, catalog):
     spot = client.post("/api/spots", json={
-        "name": "同坐标自建点", "lng": SPOT["lng"], "lat": SPOT["lat"], "difficulty": "硬核",
+        "name": "同坐标自建点", "lng": 115.5, "lat": SPOT["lat"], "difficulty": "硬核",
     }).json()
-    query = {"ids": f"9,{spot['id']}", "at": "2026-12-22T12:00:00+08:00"}
+    query = {"ids": f"1,{spot['id']}", "at": "2026-12-22T12:00:00+08:00"}
     before = read(client, "spots/compare", **query)["items"][0]
-    catalog(entry(guide=dict(GUIDE, difficulty="轻松")))
+    catalog(entry(spot_id=1, lng=115.5, lat=39.98, guide=dict(GUIDE, difficulty="轻松")))
     public, custom = read(client, "spots/compare", **query)["items"]
     assert before["metrics"][4] == 60
     assert public["metrics"] == [*before["metrics"][:4], 90]

@@ -22,7 +22,7 @@ def _inside(lng, lat):
 
 
 def _centers(points):
-    if len(points) != 31 or not all(_inside(x, y) for x, y in points):
+    if not points or not all(_inside(x, y) for x, y in points):
         return ()
     centers = tuple(sorted((x, y) for x, y in points))
     return centers if len(set(centers)) == len(centers) else ()
@@ -171,6 +171,13 @@ def _centers_for(directory):
         return ()
 
 
+def _covered(public, archived):
+    """旧地形包可继续为同坐标的机位供数，移除的中心不再扩大精细采样范围。"""
+    if not public:
+        return archived
+    return tuple(sorted(set(public).intersection(archived)))
+
+
 def sampler(data_path, zoom=10):
     """单层双线性地面高程（米）。缺测、越界或无效数据均返回 None。"""
     if zoom not in (10, 13, 14) or type(zoom) is not int:
@@ -179,8 +186,8 @@ def sampler(data_path, zoom=10):
     sample, centers = _layer(directory, zoom)
     if zoom == 10:
         return sample
-    public = _centers_for(directory)
-    if not centers or (public and centers != public):
+    centers = _covered(_centers_for(directory), centers)
+    if not centers:
         return _unavailable
     buckets = _buckets(centers)
 
@@ -201,10 +208,12 @@ def detail_sampler(data_path, coarse):
     directory = Path(data_path)
     middle, centers13 = _layer(directory, 13)
     fine, centers14 = _layer(directory, 14)
-    centers = _centers_for(directory) or centers13 or centers14
-    if centers13 != centers:
+    public = _centers_for(directory)
+    # 两层应共用一套精细覆盖圆。某层索引损坏时保留另一层的降级路径。
+    centers = _covered(public, centers13 or centers14) if centers13 or centers14 else public
+    if _covered(public, centers13) != centers:
         middle = _unavailable
-    if centers14 != centers:
+    if _covered(public, centers14) != centers:
         fine = _unavailable
     buckets = _buckets(centers)
 

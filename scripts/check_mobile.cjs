@@ -153,7 +153,7 @@ async function hitTargets(page) {
   await head.filter({hasText:`${publicCount} / ${publicCount}`}).waitFor()
   await button(page,'空间分析').waitFor()
   await page.locator('.actions button').filter({hasText:'对比'}).tap()
-  for (const id of ['1','2','27']) await page.getByLabel('添加对比机位').selectOption(id)
+  for (const id of ['1','32','27']) await page.getByLabel('添加对比机位').selectOption(id)
   const compare = page.locator('.compare')
   await compare.locator('thead').waitFor()
   for (const [width,height] of [[1366,768],[320,640],[360,800],[390,844]]) {
@@ -231,6 +231,29 @@ async function hitTargets(page) {
   console.log('PASS 竖屏直达、横竖屏切换及二三维转换后定位点可见')
 }
 
+async function lowSamples(page) {
+  // 北京全量资料均达到 3 夜门槛，仅在当前浏览器响应中模拟一处观测不足。
+  await page.route(url+'api/spots', async route => {
+    const response = await route.fetch({maxRedirects:0})
+    const json = await response.json()
+    const sample = json.features.find(s=>s.properties.id===5).properties.nightlight
+    assert.ok(sample.nights >= 3 && sample.quality === 'valid')
+    sample.nights = 2
+    sample.quality = 'low'
+    await route.fulfill({response,json})
+  })
+  await page.goto(url+'?mode=2d',{waitUntil:'domcontentloaded'})
+  await page.getByText(/机位库 ·/).waitFor()
+  await page.locator('.filter-head').click()
+  await page.getByLabel('机位排序').selectOption('radiance')
+  const ranking = page.locator('.rankings.radiance')
+  await ranking.getByText('密云黑龙潭').waitFor()
+  assert.match(await ranking.innerText(), new RegExp('2025-12 · '+(publicCount-1)+' 个机位'))
+  assert.doesNotMatch(await ranking.innerText(),/白河峡谷/)
+  assert.match(await page.getByLabel('选择机位').locator('option').last().innerText(),/样本少.*白河峡谷/)
+  console.log('PASS 隔离模拟白河峡谷只有 2 夜有效观测，保留低样本说明并排除出榜')
+}
+
 async function ranking(page) {
   let requests = 0
   await page.route(url + 'api/spots/ranking**', route => {
@@ -241,12 +264,13 @@ async function ranking(page) {
       id, fetched_at: new Date().toISOString(), expires_at: new Date(Date.now() + 3600000).toISOString(),
       day: Array(49).fill(day), night: Array(49).fill(night),
     })
-    const items = [row(1, 88, 99), row(3, 0, 87), row(4, 71, 22), row(9, 99, 12)]
+    const items = [row(1, 88, 99), row(3, 0, 87), row(4, 71, 22), row(49, 96, 12)]
     items.forEach((item, i) => {
       item.windows = { sunrise:{start:'2028-03-01T07:10:00+08:00',end:'2028-03-01T07:40:00+08:00',
         score:94+i,terrain_status:['visible','blocked','unknown','below_horizon'][i]} }
     })
-    items[3].night[48] = 100
+    // 密云黑龙潭按日景，东灵山与百花山按星空，箭扣长城按日景。
+    items[3].day[48] = 100
     return route.fulfill({ json: { start, items, total: publicCount } })
   })
   await page.goto(url + '?at=2028-02-29T00:00&mode=2d', { waitUntil: 'domcontentloaded' })
@@ -258,39 +282,42 @@ async function ranking(page) {
   const names = async () => rows.locator('.name').allTextContents()
   await order.selectOption('radiance')
   await rows.first().waitFor()
-  assert.deepEqual((await names()).slice(0,2),['丰宁坝上','白河峡谷'])
-  assert.match(await page.locator('.radiance').innerText(), new RegExp(`2025-12 · ${publicCount - 1} 个机位`))
-  assert.match(await page.getByLabel('选择机位').locator('option').last().innerText(),/样本少.*阿那亚礼堂/)
+  assert.deepEqual((await names()).slice(0,2),['白河峡谷','密云黑龙潭'])
+  assert.match(await page.locator('.radiance').innerText(), new RegExp(`2025-12 · ${publicCount} 个机位`))
+  assert.doesNotMatch(await page.locator('.radiance').innerText(),/样本少/)
   const previousTime = await page.locator('.timeline input[type=range]').inputValue()
   await rows.first().click()
-  await page.getByRole('heading',{name:'丰宁坝上'}).waitFor()
+  await page.getByRole('heading',{name:'白河峡谷'}).waitFor()
   assert.equal(await page.locator('.timeline input[type=range]').inputValue(),previousTime)
   assert.equal(requests,0)
-  console.log('PASS 卫星夜光按观测排序，低样本不入榜，不请求天气排名或改变时间')
+  console.log('PASS 北京 30 个机位夜光按观测排序，不请求天气排名或改变时间')
   const hide = page.getByRole('checkbox',{name:/隐藏海拔待核对机位/})
   const choices = page.getByLabel('选择机位').locator('option')
-  assert.match(await rows.nth(1).innerText(),/核对站位/)
+  assert.match(await rows.first().innerText(),/核对站位/)
   assert.match(await choices.filter({hasText:'东灵山'}).innerText(),/核对站位.*查通行限制/)
-  assert.match(await page.getByLabel('选择机位').locator('option[value="2"]').innerText(),/站位冲突.*查通行限制/)
-  await hide.check()
-  assert.equal(await choices.count(),publicCount + 1 - 10)
-  assert.ok(!(await names()).includes('东灵山'))
-  // 仅按海拔差筛选。唐山、廊坊的地面估高与档案接近，实际站位仍须核实。
   const warnings = choices.filter({hasText:/核对站位|站位冲突/})
-  assert.deepEqual(await warnings.evaluateAll(options => options.map(o => Number(o.value)).sort((a,b) => a-b)),[30,31])
+  const warnedIds = () => warnings.evaluateAll(options => options.map(o => Number(o.value)).sort((a,b) => a-b))
+  assert.deepEqual(await warnedIds(), [1,3,5])
+  await hide.check()
+  assert.equal(await choices.count(),publicCount + 1 - 3)
+  assert.ok(!(await names()).includes('东灵山'))
+  assert.deepEqual(await warnedIds(),[])
+  // 未现场确认的参考位置不可因估高接近就当作已核实，也不能被海拔差筛选误删。
+  assert.equal(await choices.filter({hasText:'密云黑龙潭'}).count(),1)
   await hide.uncheck()
   assert.equal(await choices.count(),publicCount + 1)
-  console.log('PASS 站位偏差提示及筛选，隐藏 10 个海拔差异较大机位后可恢复')
+  assert.deepEqual(await warnedIds(), [1,3,5])
+  console.log('PASS 站位偏差提示及筛选，隐藏 3 个海拔差异较大机位后可恢复')
   await order.selectOption('day')
   await rows.first().waitFor()
-  assert.deepEqual(await names(), ['小五台山', '东灵山', '箭扣长城', '百花山'])
-  assert.deepEqual(await scores(), ['99 分', '88 分', '71 分', '0 分'])
+  assert.deepEqual(await names(), ['密云黑龙潭', '东灵山', '箭扣长城', '百花山'])
+  assert.deepEqual(await scores(), ['96 分', '88 分', '71 分', '0 分'])
   await order.selectOption('night')
   assert.deepEqual(await scores(), ['99 分', '87 分', '22 分', '12 分'])
   await order.selectOption('auto')
-  assert.deepEqual(await scores(), ['99 分', '87 分', '71 分', '12 分'])
+  assert.deepEqual(await scores(), ['99 分', '96 分', '87 分', '71 分'])
   await page.locator('.timeline input[type=range]').press('End')
-  await rows.first().getByText('小五台山').waitFor()
+  await rows.first().getByText('密云黑龙潭').waitFor()
   assert.deepEqual(await scores(), ['100 分', '99 分', '87 分', '71 分'])
   await order.selectOption('sunrise')
   assert.deepEqual(await scores(),['97 分','96 分','95 分','94 分'])
@@ -311,8 +338,11 @@ async function ranking(page) {
   await order.selectOption('auto')
   await page.locator('.timeline input[type=range]').press('End')
   assert.equal(requests, 1, '切换题材和小时应复用同一份模拟排名')
-  await page.locator('.region').getByText('北京').click()
-  assert.deepEqual(await names(), ['东灵山', '百花山', '箭扣长城'])
+  const district = page.getByLabel('行政区',{exact:true})
+  await district.selectOption('门头沟区')
+  assert.deepEqual(await names(), ['东灵山', '百花山'])
+  await district.selectOption('怀柔区')
+  assert.deepEqual(await names(), ['箭扣长城'])
   await page.getByLabel('搜索机位').fill('长城')
   assert.deepEqual(await names(), ['箭扣长城'])
   await rows.first().click()
@@ -329,10 +359,13 @@ async function ranking(page) {
 
 async function run() {
   assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/)
-  const browser = await chromium.launch({ channel: 'chrome', headless: true,
-    args: ['--enable-webgl', '--enable-unsafe-swiftshader'] })
+  const { DATABASE_URL, ...env } = process.env
+  assert.ok(env.WEATHER_OFFLINE === '1' && /-csearch_path=ui_zhuying_[a-f0-9]{32},public/.test(DATABASE_URL || ''),
+    '请从 check_browser.py 的临时离线服务运行')
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, env,
+    args: ['--disable-background-networking', '--enable-webgl', '--enable-unsafe-swiftshader'] })
   try {
-    for (const scenario of [mobile, detailLayout, hitTargets, ranking]) {
+    for (const scenario of [mobile, detailLayout, hitTargets, ranking, lowSamples]) {
       const phone = scenario === mobile || scenario === hitTargets
       const page = await browser.newPage({
         viewport: phone ? { width: 390, height: 844 } : { width: 1520, height: 940 },

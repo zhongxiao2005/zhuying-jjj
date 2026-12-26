@@ -23,10 +23,15 @@ def test_eox_archive():
     assert Counter(key.split("/")[0] for key in index) == {"8": 42, "12": 69}
     assert index.keys() == info["tiles"].keys()
     # 仅核对瓦片总数会漏掉旧包里恰有同样多瓦片、却没覆盖新增机位的情况。
+    detailed = set()
     for spot in read(gis.DATA / "spots.json"):
         x = math.floor((spot["lng"] + 180) / 360 * 4096)
         y = math.floor((0.5 - math.asinh(math.tan(math.radians(spot["lat"]))) / math.tau) * 4096)
-        assert f"12/{x}/{y}" in index, spot["name"]
+        # 原始本地包覆盖全部 z8 母块。没有单独 z12 的区域按母块对应位置裁剪。
+        assert f"8/{x // 16}/{y // 16}" in index, spot["name"]
+        if f"12/{x}/{y}" in index:
+            detailed.add(spot["id"])
+    assert detailed == {1, 3, 4, 5, 6, 7, 27, 28, 29, 32, 33, 35}
     pos = 0
     for key, (offset, size) in index.items():
         assert offset == pos
@@ -42,7 +47,13 @@ def test_daily_image_matches_regional_mask():
     info = read(frontend / "src/preview/daily.json")
     image = (frontend / "public" / info["url"].lstrip("/")).read_bytes()
     assert sha256(image).hexdigest() == info["sha256"]
-    assert sha256((frontend / "src/preview/regions.json").read_bytes()).hexdigest() == info["mask_sha256"]
+    # 原始遥感影像沿用归档时的掩膜；现用北京轮廓独立裁剪，分别核对二者。
+    assert info["mask_sha256"] == "66aa356a94919e07a0960179cce20c8ba8c9216a7085c635d0feceff32ebf196"
+    mask = frontend / "src/preview/regions.json"
+    assert sha256(mask.read_text(encoding="utf8").encode()).hexdigest() == (
+        "871f1e34244340049637b223abdd13d64a4f97721b548bd9f7555fc585b6a252"
+    )
+    assert [f["properties"]["name"] for f in read(mask)["features"]] == ["北京"]
     assert info["crs"] == "EPSG:3857" and info["day"] in info["source"]
     assert 0 < info["pixels"] * .995 <= info["valid"] <= info["pixels"]
     (w, n), (e, top), (east, s), (west, bottom) = info["coordinates"]
@@ -62,7 +73,7 @@ def test_surface_and_target_references_are_independent_of_the_archive():
     heights = {s["id"]: s["surface_m"] for s in source["targets"]}
     refs = {t["id"]: t for t in read(gis.DATA / "target-references.json")}
     assert samples.keys() == {s["id"] for s in read(gis.DATA / "spots.json")}
-    assert len(samples) == len(source["samples"]) and len(refs) == len(heights) == 19
+    assert len(samples) == len(source["samples"]) and len(refs) == len(heights) == 5
     pending, missing = set(), set()
     for sid, meters in samples.items():
         row = builtin(sid)
@@ -91,15 +102,15 @@ def test_surface_and_target_references_are_independent_of_the_archive():
         assert (ref["lng"], ref["lat"]) == (target["lng"], target["lat"])
         assert ref["surface_m"] == heights[peak["id"]] and ref["vertical"] == source["vertical"]
         assert ref["url"].startswith(("https://www.wikidata.org/wiki/", "https://www.openstreetmap.org/"))
-    assert missing == {12, 15, 25, 30, 31}
-    assert pending == {4, 5, 10, 13, 20, 24, 29}
+    assert missing == set(range(32, 53))
+    assert pending == {1, 4, 5, 29}
 
 
 @pytest.mark.parametrize("change", [
     {"is_custom": True}, {"temporary": True}, {"id": 2}, {"name": "其他站位"}, {"lng": 115.501},
 ])
 def test_reference_requires_matching_public_station(change):
-    row = builtin(1) | change
+    row = builtin(3) | change
     properties = spatial.feature(row)["properties"]
     assert "surface_reference" not in properties
     assert "reference" not in properties["target_peak"]
@@ -107,9 +118,9 @@ def test_reference_requires_matching_public_station(change):
 
 
 def test_reference_requires_matching_target():
-    row = builtin(1)
+    row = builtin(3)
     for change in ({"target_peak_id": 2}, {"target_peak": row["target_peak"] | {"name": "同名景区"}},
-                   {"target_peak": builtin(2)["target_peak"], "target_peak_id": 2}):
+                   {"target_peak": builtin(6)["target_peak"], "target_peak_id": 2}):
         properties = spatial.feature(row | change)["properties"]
         assert "surface_reference" in properties and "reference" not in properties["target_peak"]
 
@@ -117,7 +128,7 @@ def test_reference_requires_matching_target():
 @pytest.mark.parametrize("name", ["surface.json", "target-references.json"])
 def test_optional_reference_missing_damaged_restored(monkeypatch, tmp_path, name):
     root = gis.DATA
-    row = builtin(1)
+    row = builtin(3)
     for filename in ("spots.json", "surface.json", "target-references.json"):
         if filename != name:
             (tmp_path / filename).write_bytes((root / filename).read_bytes())
@@ -133,7 +144,7 @@ def test_optional_reference_missing_damaged_restored(monkeypatch, tmp_path, name
         else:
             assert "surface_reference" in fields and "reference" not in peak
     (tmp_path / name).write_bytes((root / name).read_bytes())
-    assert spatial.feature(row)["properties"]["target_peak"]["reference"]["surface_m"] == 2298.8
+    assert spatial.feature(row)["properties"]["target_peak"]["reference"]["surface_m"] == 1982.1
 
 
 def test_zone_statistics_match_raster_and_definition(monkeypatch, tmp_path):
@@ -142,7 +153,7 @@ def test_zone_statistics_match_raster_and_definition(monkeypatch, tmp_path):
         path = nightlights.DATA / (nightlights.NAME + suffix)
         assert sha256(path.read_bytes()).hexdigest() == info["sha256"][path.name]
     zones = gis.zone_stats()
-    assert len(zones) == 7 and zones[1]["median"] == 21.12
+    assert len(zones) == 3 and zones[1]["median"] == 33.662
     assert all(0 < z["usable"] <= z["cells"] and z["period"] == "2025-12" for z in zones.values())
     definitions = read(gis.DATA / "zones.json")
     definitions[0]["km"] += 1
@@ -161,7 +172,7 @@ def test_zone_statistics_missing_damaged_restored(monkeypatch, tmp_path):
     copy = tmp_path / path.name
     monkeypatch.setattr(nightlights, "DATA", tmp_path)
     assert not gis.zone_stats()
-    copy.write_bytes(path.read_bytes().replace(b"21.12", b"99.99"))
+    copy.write_bytes(path.read_bytes().replace(b"33.662", b"99.99"))
     assert not gis.zone_stats()
     copy.write_bytes(path.read_bytes())
-    assert gis.zone_stats()[1]["median"] == 21.12
+    assert gis.zone_stats()[1]["median"] == 33.662

@@ -1,4 +1,4 @@
-"""京津冀云图按需刷新。每种来源只启动一个下载任务，拖动时间轴只读取本地帧。"""
+"""北京云图按需刷新。每种来源只启动一个下载任务，拖动时间轴只读取本地帧。"""
 
 import json
 import logging
@@ -227,7 +227,7 @@ _caches = {
 }
 
 
-@router.get("/{source}", summary="读取京津冀卫星红外云图或 CMA-GFS 分层云量")
+@router.get("/{source}", summary="读取北京卫星红外云图或 CMA-GFS 分层云量")
 def clouds(source: Literal["satellite", "forecast"], at: int | None = None,
            revision: str | None = Query(None, max_length=64), retry: bool = False):
     return JSONResponse(_caches[source].snapshot(at, revision, retry), headers={"Cache-Control": "no-store"})

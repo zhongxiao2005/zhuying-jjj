@@ -83,7 +83,7 @@ async function verify(page) {
 
   await page.goto(url + '?at=2027-04-16T06:15&mode=2d', { waitUntil:'domcontentloaded' })
   await page.getByText(/机位库 ·/).waitFor()
-  mock = await local(() => inspect(page, '白洋淀'))
+  mock = await local(() => inspect(page, '北京园博园'))
   assert.ok(calls[0].id < 0)
   await privacy.click()
   await detail.locator('.private-weather p').filter({hasText:/Open-Meteo.*两位小数/}).waitFor()
@@ -118,7 +118,7 @@ async function verify(page) {
   console.log('PASS 跳转时间轴起点和更换日期后恢复本机计算')
 
   await button(page, '关闭机位详情').click()
-  await local(() => inspect(page, '衡水湖'))
+  await local(() => inspect(page, '箭扣长城'))
   assert.ok(calls[4].id < 0 && calls[4].id !== calls[0].id)
   assert.ok(calls[4].lng !== calls[0].lng || calls[4].lat !== calls[0].lat, '新取景点不能沿用旧坐标')
   await page.waitForURL(u => u.searchParams.get('at')?.startsWith('2027-04-20T'))

@@ -1,5 +1,5 @@
 import { MercatorCoordinate } from 'maplibre-gl'
-import regions from './preview/regions.json' with { type: 'json' }
+import { beijing } from './beijing.js'
 
 // 二维起步、尚未进入过三维时才用默认角度。正俯视的 0° 也是有效的取景角度。
 export function terrainAngle(map) {
@@ -20,8 +20,8 @@ export function labelScheduler(update) {
   }
 }
 
-// 统一使用省界的实际顶点来计算取景和模型侧面，避免旋转后用矩形包围盒浪费空间。
-export const rim = regions.features[3].geometry.coordinates.map(([ring]) =>
+// 统一使用市界的实际顶点来计算取景和模型侧面，避免旋转后用矩形包围盒浪费空间。
+export const rim = beijing.geometry.coordinates.map(([ring]) =>
   ring.map(ll => ({ ll, ...MercatorCoordinate.fromLngLat(ll) })))
 
 export function overviewCamera(map, terrain) {

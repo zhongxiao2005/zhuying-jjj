@@ -1,4 +1,4 @@
-"""京津冀本地地形剖面。只读预打包的公共高程，运行时不联网、不读取机位库。"""
+"""北京本地地形剖面。只读预打包的公共高程，运行时不联网、不读取机位库。"""
 
 import math
 from pathlib import Path
@@ -38,7 +38,7 @@ def ground_at(lng, lat):
 
 
 def _geodesic(x1, y1, x2, y2):
-    """Vincenty 椭球反算及沿线正算。仅用于京津冀短弧，避开近对跖点不收敛的情形。"""
+    """Vincenty 椭球反算及沿线正算。仅用于北京短弧，避开近对跖点不收敛的情形。"""
     p, q, dl = map(math.radians, (y1, y2, x2-x1))
     h = math.sin((q-p)/2)**2 + math.cos(p)*math.cos(q)*math.sin(dl/2)**2
     normal_arc = 2*math.asin(math.sqrt(h))
@@ -214,7 +214,7 @@ def profile(start_lng, start_lat, end_lng, end_lat, target_height_m=0):
     if not all(type(v) in (int, float) and math.isfinite(v) for v in args) or target_height_m < 0:
         raise ValueError("坐标应为有限数值，目标离地高度应为非负数")
     if not in_coverage(start_lng, start_lat) or not in_coverage(end_lng, end_lat):
-        raise ValueError("起点和目标须位于京津冀高程数据范围内")
+        raise ValueError("起点和目标须位于北京高程数据范围内")
 
     distance, bearing, arc, position = _geodesic(start_lng, start_lat, end_lng, end_lat)
     # 以沿线弧长除两端地表法向夹角，取路径平均曲率半径。

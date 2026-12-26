@@ -173,7 +173,7 @@ function click(e) {
   }
   const {lng,lat} = e.lngLat
   if (!regionAt(lng,lat)) {
-    error.value = '请在京津冀范围内重新选中心。'
+    error.value = '请在北京范围内重新选中心。'
     return
   }
   picked.value = {lng,lat}

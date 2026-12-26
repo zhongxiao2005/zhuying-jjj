@@ -10,7 +10,7 @@ export function rectangle([[x,y],[u,v]]) {
 export const same = (a,b) => a?.[0]===b[0] && a[1]===b[1]
 
 // 射线判定与面积积分使用经纬度直边。直接投影两端再连线会改变斜边的位置。
-// 只给绘制用的副本插值，含最后一条闭合边。京津冀内每段纬差不超过 0.01°，
+// 只给绘制用的副本插值，含最后一条闭合边。北京内每段纬差不超过 0.01°，
 // 墨卡托投影弦高折算地面小于 3 cm。经线和纬线投影后仍是直线。
 export function displayEdges(vertices, closed) {
   if (vertices.length < 2) return vertices

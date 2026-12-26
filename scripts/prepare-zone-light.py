@@ -1,4 +1,4 @@
-"""统计 7 个示意区范围内可靠的 VIIRS 像元，独立于 Bortle。依赖 numpy、pyproj。"""
+"""统计 北京各示意区范围内可靠的 VIIRS 像元，独立于 Bortle。依赖 numpy、pyproj。"""
 import gzip
 import hashlib
 import json

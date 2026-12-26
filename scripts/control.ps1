@@ -49,14 +49,14 @@ try {
             $proc.Dispose()
         } catch { $code = 1 }
         if ($code -ne 0 -and $env:BROWSER -ne 'none') {
-            [void][Windows.Forms.MessageBox]::Show('未能完全停止，请检查 .tools\system-stop.log 后重试。','逐影京津冀')
+            [void][Windows.Forms.MessageBox]::Show('未能完全停止，请检查 .tools\system-stop.log 后重试。','逐影北京')
         }
         exit $code
     }
     Add-Type -AssemblyName System.Drawing
     [Windows.Forms.Application]::EnableVisualStyles()
     $form = [Windows.Forms.Form]::new()
-    $form.Text = '逐影京津冀 · 系统管理'
+    $form.Text = '逐影北京 · 系统管理'
     $form.StartPosition = 'CenterScreen'
     $form.FormBorderStyle = 'FixedSingle'
     $form.MaximizeBox = $false
@@ -84,7 +84,7 @@ try {
         $form.Controls.Add($button)
         return $button
     }
-    $heading = New-ControlLabel '逐影京津冀' 14 34
+    $heading = New-ControlLabel '逐影北京' 14 34
     $heading.Width = 165
     $heading.Font = [Drawing.Font]::new($form.Font.FontFamily, 15, [Drawing.FontStyle]::Bold)
     $stateLabel = New-ControlLabel '正在准备…' 21 25
@@ -216,7 +216,7 @@ try {
         if ($state.phase -eq 'stopFailed') {
             $answer = [Windows.Forms.MessageBox]::Show($form,
                 '仍有服务可能在运行。仅关闭控制窗口？稍后可双击 stop.bat 重试停止。',
-                '逐影京津冀','YesNo','Warning','Button2')
+                '逐影北京','YesNo','Warning','Button2')
             $eventArgs.Cancel = ($answer -ne 'Yes')
             return
         }

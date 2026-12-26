@@ -20,7 +20,7 @@ from .routers.fy_clouds import router as fy_clouds_router
 from .routers.control import router as control_router
 
 API_MAJOR = json.loads((Path(__file__).resolve().parents[2] / "api-version.json").read_text(encoding="utf-8"))["major"]
-app = FastAPI(title="逐影京津冀", version=f"{API_MAJOR}.0.0", description=(
+app = FastAPI(title="逐影北京", version=f"{API_MAJOR}.0.0", description=(
     "本地摄影机位与拍摄窗口服务。经纬度采用 WGS84，高程单位为米，时间按北京时间计算。"
     "机位、目标点和暗夜分区为示意，天气来源见 source。"))
 app.add_middleware(GZipMiddleware, minimum_size=1500, compresslevel=4)
@@ -56,10 +56,10 @@ async def database_error(request: Request, exc: psycopg2.Error):
 @app.get("/api/health", summary="检查数据库、PostGIS 与机位数据")
 def health():
     with cursor() as cur:
-        cur.execute("SELECT postgis_lib_version() AS postgis, count(*) AS spots FROM camera_spots")
+        cur.execute(f"SELECT postgis_lib_version() AS postgis, count(*) AS spots FROM {spatial.BEIJING_SPOTS}")
         return {"service": "zhuying", "status": "ok", "version": app.version, **cur.fetchone()}
 
 
-@app.get("/api/zones", summary="京津冀暗夜与光污染示意区")
+@app.get("/api/zones", summary="北京暗夜与光污染示意区")
 def zones():
     return spatial.zones()

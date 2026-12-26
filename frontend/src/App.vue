@@ -463,7 +463,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', escape))
       {{ targetWarning || '点选拍摄目标' }}<button class="btn" @click="aiming = false">取消选目标</button>
     </div>
     <div v-show="!picking && !aiming" class="ui">
-      <div class="brand"><Aperture /><h1>逐影京津冀</h1><span>{{ status }}</span></div>
+      <div class="brand"><Aperture /><h1>逐影北京</h1><span>{{ status }}</span></div>
       <LiveClock />
       <div class="actions">
         <button class="glass btn library-toggle" aria-label="拍摄计划与收藏" :disabled="drawing || comparing || adding || (checking && catalog !== 'offline')"

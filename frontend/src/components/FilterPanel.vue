@@ -1,4 +1,5 @@
 <script setup>
+import { districts, districtOf } from '../demo.js'
 import { computed, nextTick, ref } from 'vue'
 import daily from '../preview/daily.json'
 import { ChevronDown, Layers, RotateCcw, SlidersHorizontal } from '@lucide/vue'
@@ -69,7 +70,7 @@ const lowSamples = computed(() => ordered.value.filter(row => row.label === '样
 const sightWarning = computed(() => sightReason(props.spot))
 const items = {
   directions: '日月方位线',
-  enhance: '增强起伏', light: '三维光照', shadows: '山体晕渲', buildings: '三维建筑', borders: '省界',
+  enhance: '增强起伏', light: '三维光照', shadows: '山体晕渲', buildings: '三维建筑', borders: '市界',
   nightlights: '卫星夜光', zones: '光污染示意', sight: '目标方向线',
   localOnly: '仅用 2025 底图', daily: '单日真彩色',
 }
@@ -98,11 +99,11 @@ function choose(id, rankedOnly = false) {
       <ChevronDown :style="{ transform: open ? 'rotate(180deg)' : '' }" />
     </button>
     <div class="filter-body" v-if="open && !disabled">
-      <input type="search" v-model="filters.text" placeholder="搜索机位、地标或题材" aria-label="搜索机位"
+      <input type="search" v-model="filters.text" placeholder="搜索机位、区名或题材" aria-label="搜索机位"
         @keydown.enter.prevent="choose()">
       <select aria-label="选择机位" v-model="selectedId">
         <option disabled value="">{{ ordered.length ? '选择机位' : '没有符合条件的机位' }}</option>
-        <option v-for="{spot:s, score, label, gap} in ordered" :key="s.id" :value="s.id">{{ lightMode ? label + ' · ' : score == null ? '' : score + ' 分 · ' }}{{ s.region }} · {{ s.name }}{{ gap ? ' · 缺测 ' + gap : '' }}{{ hasPanorama(s) ? ' · 360°' : '' }}{{ onlinePanorama(s) ? ' · 在线全景' : '' }}{{ warnings.get(s.id) ? ' · ' + warnings.get(s.id) : '' }}</option>
+        <option v-for="{spot:s, score, label, gap} in ordered" :key="s.id" :value="s.id">{{ lightMode ? label + ' · ' : score == null ? '' : score + ' 分 · ' }}{{ districtOf(s) || s.region }} · {{ s.name }}{{ gap ? ' · 缺测 ' + gap : '' }}{{ hasPanorama(s) ? ' · 360°' : '' }}{{ onlinePanorama(s) ? ' · 在线全景' : '' }}{{ warnings.get(s.id) ? ' · ' + warnings.get(s.id) : '' }}</option>
       </select>
       <select v-model="filters.media" aria-label="实景类型">
         <option value="">全部实景类型</option>
@@ -163,10 +164,10 @@ function choose(id, rankedOnly = false) {
         <small v-else>公开机位按整点预报排序，示例及过期数据不参与。</small>
       </div>
       <div class="row"><b>区域</b><button class="reset" @click="ranking = ''; sunFilter = ''; moonless = 0; emit('reset')"><RotateCcw />重置</button></div>
-      <div class="choices region">
-        <button v-for="r in ['全部', '北京', '天津', '河北']" :key="r"
-          :aria-pressed="filters.region === r" @click="filters.region = r">{{ r }}</button>
-      </div>
+      <select class="region" v-model="filters.region" aria-label="行政区">
+        <option value="全部">北京全市</option>
+        <option v-for="r in districts" :key="r" :value="r">{{ r }}</option>
+      </select>
       <div class="row"><b>拍摄题材</b><small>多选需同时满足</small></div>
       <div class="choices">
         <button v-for="t in ['全部', ...themes]" :key="t" :aria-pressed="t === '全部' ? !filters.themes.length : filters.themes.includes(t)"

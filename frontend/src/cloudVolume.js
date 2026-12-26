@@ -1,3 +1,4 @@
+import { beijingCenter } from './beijing.js'
 import { MercatorCoordinate } from 'maplibre-gl'
 import { mesh } from './glMesh.js'
 import { cloudTriangles, cloudZoomLimit } from './cloudLayer.js'
@@ -210,7 +211,7 @@ export function cloudVolume(rim, onError, setProjection) {
       const rows = refinement || map.isMoving() ? current.preview : current.full
       if (!rows.length) return setProjection(null)
       const next = from === to ? first : second
-      const {sunAz,sunAlt} = sunlight({lng:116.6,lat:39.4},from.t + phase*(to.t-from.t))
+      const {sunAz,sunAlt} = sunlight(beijingCenter,from.t + phase*(to.t-from.t))
       const az = sunAz*Math.PI/180
       const light = [Math.sin(az),-Math.cos(az),Math.max(-.4,Math.min(.45,sunAlt/18))]
       const meters = MercatorCoordinate.fromLngLat(map.getCenter()).meterInMercatorCoordinateUnits()

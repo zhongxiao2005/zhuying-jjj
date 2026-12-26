@@ -1,4 +1,4 @@
-"""京津冀单日真彩色。示例 python scripts/prepare-daily-imagery.py 2026-12-23 --satellite 21
+"""北京单日真彩色。示例 python scripts/prepare-daily-imagery.py 2026-12-23 --satellite 21
 依赖 httpx、numpy、rasterio、Pillow。仅处理公开区域，不读取机位或数据库。
 """
 import argparse
@@ -35,7 +35,7 @@ def main():
     folder = CACHE / prefix
     folder.mkdir(exist_ok=True, parents=True)
     regions = json.loads(MASK.read_text("utf8"))["features"]
-    geom = next(f["geometry"] for f in regions if f["properties"]["name"] == "京津冀")
+    geom = next(f["geometry"] for f in regions if f["properties"]["name"] == "北京")
     geom = transform_geom("EPSG:4326", "EPSG:3857", geom)
     xy = np.array([pt for polygon in geom["coordinates"] for pt in polygon[0]])
     ij = (xy * [1, -1] + EDGE) / RES

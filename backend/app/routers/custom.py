@@ -18,10 +18,10 @@ Revision = Annotated[str, Query(pattern=r"^[0-9]{1,10}$", description="当前页
 def _lock_custom(cur, spot_id, revision):
     # xmin 是生成本行版本的 PostgreSQL 事务号。先锁行，再核对页面上的版本，
     # 避免两次并发提交同时通过检查，或删除另一个页面刚修改的机位。
-    cur.execute("""
-        SELECT is_custom, xmin::text AS revision, ST_X(geom) AS lng, ST_Y(geom) AS lat,
-               ST_Z(geom) AS elevation
-        FROM camera_spots WHERE id = %s FOR UPDATE
+    cur.execute(f"""
+        SELECT s.is_custom, s.xmin::text AS revision, ST_X(s.geom) AS lng, ST_Y(s.geom) AS lat,
+               ST_Z(s.geom) AS elevation
+        FROM {spatial.BEIJING_SPOTS} WHERE s.id = %s FOR UPDATE OF s
     """, (spot_id,))
     row = cur.fetchone()
     if not row:
@@ -40,10 +40,7 @@ def update_spot(spot_id: SpotId, revision: Revision, spot: NewSpot):
         old = _lock_custom(cur, spot_id, revision)
         values["id"] = spot_id
         values["region"] = spatial.region_at(values)
-        if spot.target_peak_id is not None:
-            cur.execute("SELECT 1 FROM target_peaks WHERE id = %s FOR KEY SHARE", (spot.target_peak_id,))
-            if not cur.fetchone():
-                raise HTTPException(422, "关联的目标点不存在")
+        spatial.check_target(cur, spot.target_peak_id)
         cur.execute("""
             UPDATE camera_spots SET
                 name = %(name)s, region = %(region)s, elevation = %(elevation)s,

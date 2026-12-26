@@ -24,9 +24,9 @@ test('半径范围与闭环', () => {
 })
 test('交集、去重、原始距离边界、同距按 ID', () => {
   const input = [spots[1],spots[0],spots[0],spots[2],spots[3]]
-  const data = [0,20,20,20.00001,0,1].map((distance_km,id)=>({properties:{id,distance_km}}))
+  const data = [0,20,20,20,20.00001,0].map((distance_km,id)=>({properties:{id,distance_km}}))
   const rows = within(input,spots[3],20,data)
-  assert.deepEqual(rows.map(r=>r.spot.id),[1,2])
+  assert.deepEqual(rows.map(r=>r.spot.id),[1,3])
   assert.equal(rows[0].spot,spots[0])
   assert.equal(within(spots,{lng:115.5,lat:39.98},0.1)[0].spot.id,1)
 })

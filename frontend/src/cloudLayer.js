@@ -148,8 +148,8 @@ function bindFrame(gl, slot, index, frame, fy = false) {
 export function cloudLayer(rim, onError) {
   let map, plane, uniforms, first, second, overlay
   let fade = 1
-  // 三维随地形瓦片合成且位于省界裁剪之前。保持原地理位置，避免山峰遮云或俯视时边缘错位。
-  // 二维直接在地图平面绘制，同样按省界剖分。
+  // 三维随地形瓦片合成且位于市界裁剪之前。保持原地理位置，避免山峰遮云或俯视时边缘错位。
+  // 二维直接在地图平面绘制，同样按市界剖分。
   const clouds = {
     id: 'weather-clouds', type: 'custom', terrainTileRevision:0,
     onAdd(instance, gl) {

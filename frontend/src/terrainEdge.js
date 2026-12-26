@@ -120,6 +120,6 @@ function sides() {
 
 export function addTerrainEdge(map) {
   map.addLayer(sides(), 'ground')
-  // 省界外半个线宽也要裁掉，避免落在瓦片裙边上拉成长线。
+  // 市界外半个线宽也要裁掉，避免落在瓦片裙边上拉成长线。
   map.addLayer(cutout(), 'aim')
 }

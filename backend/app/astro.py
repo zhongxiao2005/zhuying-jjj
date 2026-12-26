@@ -1,4 +1,4 @@
-"""京津冀机位的天文时刻和逐小时拍摄条件。时间统一用北京时间。"""
+"""北京机位的天文时刻和逐小时拍摄条件。时间统一用北京时间。"""
 
 from datetime import UTC, date, datetime, timedelta
 from math import cos, floor, tau

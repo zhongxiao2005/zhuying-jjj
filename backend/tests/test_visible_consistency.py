@@ -13,7 +13,7 @@ from app.routers.spots import _solar_track
 
 
 MINUTE = timedelta(minutes=1)
-DAY = datetime(2026, 1, 1, tzinfo=ranking.weather.BJ)
+DAY = datetime(2026, 10, 23, tzinfo=ranking.weather.BJ)
 ANCHOR = DAY.replace(hour=9, minute=23)
 
 
@@ -23,8 +23,9 @@ def _visible(profile, azimuth, elevation):
     position = azimuth % 360 * len(angles) / 360
     i = int(position)
     left, right = angles[i], angles[(i + 1) % len(angles)]
-    assert left is not None and right is not None
-    ridge = left + (right - left) * (position - i)
+    if left is None or (right is None and position != i):
+        return False
+    ridge = left if position == i else left + (right - left) * (position - i)
     return elevation + 16 / 60 >= max(ridge, profile["open_horizon_deg"])
 
 
@@ -77,7 +78,7 @@ def _check_window(slot, minutes, track, score):
 
 
 def test_all_public_visible_windows_match_minute_tracks(client, requests, monkeypatch):
-    # 用白洋淀确有舍入差异的日期。日景唯一随小时变化的气象项是低云，固定它以核验整段。
+    # 用八达岭确有舍入差异的日期。日景唯一随小时变化的气象项是低云，固定它以核验整段。
     monkeypatch.setattr(ranking, "TODAY", DAY)
     monkeypatch.setattr(ranking, "NOW", ANCHOR)
     payload = ranking._payload
@@ -99,7 +100,7 @@ def test_all_public_visible_windows_match_minute_tracks(client, requests, monkey
         spot = spots[sid]
         profile = horizons.get_horizon(spot)
         observer = Observer(spot["lat"], spot["lng"], profile["dem_elevation"] + profile["eye_height_m"])
-        if sid in (1, 10, 15):
+        if sid in (1, 49, 51):
             detail = read(client, f"spots/{sid}/astro-window", at=ANCHOR.isoformat())
             assert detail["trip_windows"] == item["windows"]
             track = detail["solar_track"]
@@ -113,8 +114,8 @@ def test_all_public_visible_windows_match_minute_tracks(client, requests, monkey
             # 同一天气下本区上午 9 点和黄金段的日光系数均为 100%。
             _check_window(item["windows"][key], minutes, track, item["day"][0])
             counts[key] += bool(minutes)
-        if sid == 15:
-            edge = DAY.replace(hour=17, minute=1)
+        if sid == 51:
+            edge = DAY.replace(hour=17, minute=26)
             zenith, azimuth = sun.zenith_and_azimuth(observer, edge.astimezone(UTC))
             assert not _visible(profile, azimuth, 90 - zenith)
             assert _visible(profile, *_track_position(track, edge))

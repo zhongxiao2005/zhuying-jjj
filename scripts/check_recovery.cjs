@@ -10,7 +10,7 @@ assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/)
 
 const now = Date.parse('2026-12-23T00:00:00Z')
 const step = 3 * 3600_000
-const grid = {width:3, height:3, bounds:[112,35,121,44]}
+const grid = {width:3, height:3, bounds:[115.4,39.4,117.6,41.1]}
 const frames = Array.from({length:18}, (_,i) => ({
   ...grid, run:now-2*step, t:now+i*step, total:Array(9).fill(64),
   low:Array(9).fill(30), mid:Array(9).fill(45), high:Array(9).fill(25),

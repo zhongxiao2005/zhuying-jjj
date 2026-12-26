@@ -9,8 +9,8 @@ from app.review_returns import _inside, review
 
 
 DATA = Path(__file__).resolve().parents[2] / "data"
-FIRST = {9, 1, 2, 16, 18}
-SECOND = {3, 5, 8, 10, 12}
+FIRST = {1}
+SECOND = {3, 5}
 DATE = "2026-01-01"
 SOURCE = "https://example.org"
 
@@ -47,7 +47,7 @@ def template(*filled):
     return sheets
 
 
-def row(sheets, sheet, sid=9):
+def row(sheets, sheet, sid=1):
     return next(fields for _, fields in sheets[sheet] if fields["B"] == str(sid))
 
 
@@ -140,37 +140,30 @@ def test_station_and_target_boundary_includes_hole_edges():
             assert not _inside(*point, [polygon])
 
 
-@pytest.mark.parametrize("sid,lng,lat,crosses", [
-    (9, 116.4, 39.9, True), (9, 114.9, 39.98, False),
-    (18, 116.4, 39.9, True), (18, 117.2, 39.1, False),
-    (1, 117.223901, 40.375538, False), (1, 116.677922, 40.9734, True),
-    (18, 117.805291, 39.373299, False), (18, 117.062, 38.635708, False),
-    (18, 117.692204, 39.357959, False), (18, 117.692205, 39.357959, True),
-    (9, 118.050864, 39.200112, False), (9, 118.640005, 39.042306, False),
+@pytest.mark.parametrize("lng,lat,rejected", [
+    (116.4, 39.9, False), (114.9, 39.98, True), (117.2, 39.1, True),
 ])
-def test_station_across_region_warns_without_rejecting(tmp_path, sid, lng, lat, crosses):
+def test_station_outside_beijing_is_rejected(tmp_path, lng, lat, rejected):
     sheets = template("首批")
-    row(sheets, "A1站位", sid).update(J="建议修订", K="测试站位", L="WGS84",
-                                      M="测试原始坐标", N=lng, O=lat, S="中")
-    report = review(tmp_path, sheets)
-    assert not report["errors"]
-    assert any("跨省市" in w for w in report["warnings"]) == crosses
+    row(sheets, "A1站位").update(J="建议修订", K="测试站位", L="WGS84",
+                                 M="测试原始坐标", N=lng, O=lat, S="中")
+    assert bool(review(tmp_path, sheets)["errors"]) == rejected
 
 
 def test_target_just_outside_boundary_is_rejected(tmp_path):
     sheets = template("首批")
     target = row(sheets, "A2目标")
-    target.update(H="建议修订", J="WGS84", K="原始坐标", L=118.050864, M=39.200112)
+    target.update(H="建议修订", J="WGS84", K="原始坐标", L=116.4, M=39.91)
     assert not review(tmp_path, sheets)["errors"]
     target["M"] = 39.200111
     assert any("示意边界内" in error for error in review(tmp_path, sheets)["errors"])
 
 
-@pytest.mark.parametrize("goal,expected", [(None, True), ((115.37, 40.005), True), ((115.38, 40.005), False)])
+@pytest.mark.parametrize("goal,expected", [(None, True), ((115.67, 40.005), True), ((115.68, 40.005), False)])
 def test_check_both_original_and_shifted_station_for_demo_target(tmp_path, goal, expected):
     sheets = template("首批")
     row(sheets, "A1站位").update(J="建议修订", K="测试站位", L="WGS84",
-                                 M="测试原始坐标", N=115.33, O=39.98, S="高")
+                                 M="测试原始坐标", N=115.63, O=39.98, S="高")
     target = row(sheets, "A2目标")
     target["H"] = "保留原值"
     if goal:
@@ -182,7 +175,7 @@ def test_check_both_original_and_shifted_station_for_demo_target(tmp_path, goal,
 
 def test_photo_search_does_not_count_as_panorama_search(tmp_path):
     sheets = template("首批")
-    pano = next(r for _, r in sheets["B1素材"] if r["E"] == "09_V01")
+    pano = next(r for _, r in sheets["B1素材"] if r["E"] == "01_V01")
     for key in ("H", "I", "U", "V"):
         pano[key] = None
     assert review(tmp_path, sheets)["errors"]

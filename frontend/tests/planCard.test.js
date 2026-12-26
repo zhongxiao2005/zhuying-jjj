@@ -27,7 +27,7 @@ const content = card => card.sections.flatMap(section => section.lines).join('\n
 
 test('按北京时间跨日取值，正北、零分、零云量与阵风缺测独立展示', () => {
   const card = planCardData(draft, data(), now)
-  assert.equal(card.filename,'逐影京津冀-20280301-0030.png')
+  assert.equal(card.filename,'逐影北京-20280301-0030.png')
   assert.equal(card.name,spot.name)
   assert.equal(card.time,'2028-03-01 00:30')
   assert.equal(card.issued,'2028-02-29 16:15')

@@ -42,10 +42,10 @@ test('地区冲突保留档案归属与已有站位提示，不替用户重分�
   assert.match(regionWarning(huangyaguan),/档案归入天津.*简化边界图.*北京/)
   assert.equal(stationWarning(huangyaguan),'地区待核对')
   assert.equal(stationWarning({...huangyaguan,station:{needs_check:true}}),'核对站位 · 地区待核对')
-  assert.match(regionWarning({id:2,lng:115.78,lat:40.58,region:'北京'}),/档案归入北京.*简化边界图.*河北/)
-  const reviewed = {...site(),region:'北京'}
+  assert.equal(regionWarning({id:2,lng:115.78,lat:40.58,region:'北京'}),'')
+  const reviewed = {...site(),region:'天津', lng:116.4,lat:39.9}
   assert.match(regionWarning(reviewed),/地区待核对/)
-  assert.equal(stationWarning(reviewed),'核对站位 · 查通行限制')
+  assert.equal(stationWarning(site()),'核对站位 · 查通行限制')
   for (const patch of [{region:'北京'}, {is_custom:true}, {temporary:true}, {lng:null}])
     assert.equal(regionWarning({...huangyaguan,...patch}),'')
 })

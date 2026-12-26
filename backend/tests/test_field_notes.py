@@ -71,7 +71,7 @@ def test_repository_catalog_only_includes_existing_sites_and_files():
         paired = dict(spot, target_peak=peaks.get(spot.get("target_peak_id")))
         expected = row.model_dump(exclude={"target"} if row.target is None else set())
         # 无指定目标时没有剖面，不能序列化为表示候选目标冲突的显式 null。
-        if sid in (30, 31):
+        if row.site_review and spot.get("target_peak_id") is None:
             assert "terrain" not in row.site_review.model_fields_set
             expected["site_review"].pop("terrain")
         assert notes.for_spot(paired) == expected
@@ -80,24 +80,13 @@ def test_repository_catalog_only_includes_existing_sites_and_files():
 def test_online_catalog_and_scenery_guides_do_not_claim_verified_camera_positions():
     records = notes.index_notes(json.loads(notes.DATA.read_text(encoding="utf-8")))
     online = {sid: row.online_panorama for sid, row in records.items() if row.online_panorama}
-    assert online.keys() == set(range(1, 27)) | {30, 31}
-    assert len({item.url for item in online.values()}) == 28
-    assert online[19].url.endswith("/vr/101/199/?startscene=scene1012")
-    assert "鸟瞰" in online[19].note
-    scenery = {6, 10, 13, 17, 22, 25}
-    mapped = {30, 31}
-    assert {sid for sid, row in records.items() if row.guide} == scenery | mapped | {1, 2, 9, 16, 18}
-    for sid in scenery | mapped:
-        row = records[sid]
-        assert row.guide.access is None and row.guide.difficulty == "未知"
-        assert row.guide.source_label and row.guide.source.startswith("https://")
-        assert row.target is None and row.panorama is None
-        if sid in mapped:
-            assert row.site_review.status == "待核实"
-            assert not row.photos and row.online_panorama
-            assert any(s.url.startswith("https://www.openstreetmap.org/node/") for s in row.site_review.sources)
-        else:
-            assert row.site_review is None
+    assert online.keys() == {1, 3, 4, 5, 6, 7}
+    assert len({item.url for item in online.values()}) == 6
+    assert {sid for sid, row in records.items() if row.guide} == {1, 6}
+    row = records[6]
+    assert row.guide.access is None and row.guide.difficulty == "未知"
+    assert row.guide.source_label and row.guide.source.startswith("https://")
+    assert row.target is None and row.panorama is None and row.site_review is None
 
 
 def test_first_batch_reference_photos_and_attribution():
@@ -107,24 +96,22 @@ def test_first_batch_reference_photos_and_attribution():
                     (folder / "field-photos.sha256").read_text(encoding="utf-8").splitlines())
     credits = (folder / "CREDITS.md").read_text(encoding="utf-8")
     digests = set()
-    for sid in (9, 1, 2, 16, 18):
-        record = records[sid]
-        photos = {p.id: p for p in record.photos}
-        for n in ("02", "03"):
-            p = photos[f"{sid:02d}_P{n}"]
-            assert p.relation in ("同景区", "周边参考")
-            path = notes.PUBLIC / p.src.lstrip("/")
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            assert digest == manifest[path.name] and digest not in digests
-            digests.add(digest)
-            credit = next(line for line in credits.splitlines() if path.name in line)
-            assert all(value in credit for value in (p.author, p.license, p.licenseUrl))
-            assert p.url.startswith("https://commons.wikimedia.org/wiki/File:")
-            with Image.open(path) as image:
-                assert image.width * image.height <= 72_000_000
-                if sid == 9:
-                    assert image.width == 3840
-                image.load()
+    sid = 1
+    record = records[sid]
+    photos = {p.id: p for p in record.photos}
+    for n in ("02", "03"):
+        p = photos[f"{sid:02d}_P{n}"]
+        assert p.relation in ("同景区", "周边参考")
+        path = notes.PUBLIC / p.src.lstrip("/")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        assert digest == manifest[path.name] and digest not in digests
+        digests.add(digest)
+        credit = next(line for line in credits.splitlines() if path.name in line)
+        assert all(value in credit for value in (p.author, p.license, p.licenseUrl))
+        assert p.url.startswith("https://commons.wikimedia.org/wiki/File:")
+        with Image.open(path) as image:
+            assert image.width * image.height <= 72_000_000
+            image.load()
 
 
 def test_verified_target_only_enables_exact_station_and_peak(catalog):
@@ -141,15 +128,16 @@ def test_verified_target_only_enables_exact_station_and_peak(catalog):
 
 
 def test_approved_target_has_priority_over_gis_reference(catalog):
-    # 9 号机位已有候选参考点。模拟后来核准了同一目标的另一组精确坐标。
-    peak = dict(PEAK, id=9, name="小五台东台")
+    # 百花山已有参考点。模拟后来核准了同一目标的另一组精确坐标。
+    peak = dict(PEAK, id=3, name="百花山主峰", lng=115.61, lat=39.857)
     target = dict(TARGET, **peak)
-    catalog(entry(target=target))
-    spot = dict(PAIRED, name="小五台山", target_peak_id=9, target_peak=dict(peak, elevation=2882))
+    catalog(entry(spot_id=3, lng=115.58, lat=39.84, target=target))
+    spot = dict(PAIRED, id=3, lng=115.58, lat=39.84, name="百花山",
+                target_peak_id=3, target_peak=dict(peak, elevation=1991))
     fields = spatial.feature(spot)["properties"]
     assert fields["field_notes"]["target"] == target
-    assert fields["target_peak"] == dict(peak, elevation=2882, approximate=False)
-    assert fields["surface_reference"]["meters"] != 2882
+    assert fields["target_peak"] == dict(peak, elevation=1991, approximate=False)
+    assert fields["surface_reference"]["meters"] != 1991
 
 
 @pytest.mark.parametrize("change", [
@@ -199,16 +187,23 @@ def test_moving_station_does_not_verify_old_generated_coordinates(catalog):
 def test_list_detail_nearby_share_only_reviewed_data(client, catalog):
     second = dict(PHOTO, id="09_P02", src="/photos/09_P02.webp", title="照片二",
                   distance_km=0.3, date="2024-02-29", settings="1/200 s", group="A")
-    catalog(entry(guide=GUIDE, photos=[PHOTO, second], panorama=PANO))
-    expected = notes.for_spot(SPOT)
+    spot = dict(SPOT, id=1, lng=115.5)
+    record = entry(spot_id=1, lng=115.5, guide=GUIDE, photos=[PHOTO, second], panorama=PANO)
+    for media in [*record["photos"], record["panorama"]]:
+        key = "src" if "src" in media else "url"
+        path = notes.PUBLIC / media[key].lstrip("/")
+        target = path.with_name(path.name.replace("09_", "01_"))
+        target.write_bytes(path.read_bytes())
+    catalog(json.loads(json.dumps(record).replace("09_", "01_")))
+    expected = notes.for_spot(spot)
     assert expected["guide"]["source"] == REF and expected["panorama"]["heading"] is None
     assert [p["distance_km"] for p in expected["photos"]] == [None, 0.3]
     assert [p["date"] for p in expected["photos"]] == [None, "2024-02-29"]
-    assert read(client, "spots/9")["properties"]["field_notes"] == expected
-    for collection in (read(client, "spots"), read(client, "spots/1/nearby", radius_km=200)):
+    assert read(client, "spots/1")["properties"]["field_notes"] == expected
+    for collection in (read(client, "spots"), read(client, "spots/3/nearby", radius_km=200)):
         with_notes = {f["id"]: f["properties"]["field_notes"]
                       for f in collection["features"] if "field_notes" in f["properties"]}
-        assert with_notes == {9: expected}
+        assert with_notes == {1: expected}
 
 
 def test_guide_sources_roundtrip_and_validation(catalog):
@@ -306,21 +301,21 @@ def test_batch_review_preserves_database_geometry_and_hides_placeholders(client)
         assert row["z"] == original["elevation"]
         assert all(row[k] == original[k] for k in ("name", "lng", "lat", "elevation"))
     features = {f["id"]: f for f in read(client, "spots")["features"]}
-    for sid in (9, 1, 2, 16, 18):
-        spot = originals[sid]
-        props = features[sid]["properties"]
-        assert features[sid]["geometry"]["coordinates"] == [spot["lng"], spot["lat"], spot["elevation"]]
-        peak = peaks[spot["target_peak_id"]]
-        assert props["target_peak"]["approximate"] is True
-        for key in ("id", "name"):
-            assert props["target_peak"][key] == peak[key]
-        for key in ("lng", "lat", "elevation"):
-            assert props["target_peak"][key] is None
-        assert props["target_peak"]["reference"]["url"].startswith("https://")
-        data = props["field_notes"]
-        assert "target" not in data and data["panorama"] is None
-        assert data["site_review"]["status"] == ("有冲突" if sid == 2 else "待核实")
-        assert (data["site_review"]["terrain"] is None) == (sid == 16)
+    sid = 1
+    spot = originals[sid]
+    props = features[sid]["properties"]
+    assert features[sid]["geometry"]["coordinates"] == [spot["lng"], spot["lat"], spot["elevation"]]
+    peak = peaks[spot["target_peak_id"]]
+    assert props["target_peak"]["approximate"] is True
+    for key in ("id", "name"):
+        assert props["target_peak"][key] == peak[key]
+    for key in ("lng", "lat", "elevation"):
+        assert props["target_peak"][key] is None
+    assert "reference" not in props["target_peak"]
+    data = props["field_notes"]
+    assert "target" not in data and data["panorama"] is None
+    assert data["site_review"]["status"] == "待核实"
+    assert data["site_review"]["terrain"] is not None
 
 
 def test_online_reference_does_not_enable_station_panorama(catalog):

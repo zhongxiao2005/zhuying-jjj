@@ -88,6 +88,7 @@ async function paintLocal(ctx,get,z,x,y,signal) {
   // 远景拼成低级瓦片，近景无本地细图时精确裁取母瓦片，避免空白或坐标错位。
   for (let i=Math.max(208,Math.floor(x*scale)); i<Math.min(214,(x+1)*scale); i++) {
     for (let j=Math.max(94,Math.floor(y*scale)); j<Math.min(101,(y+1)*scale); j++) {
+      if (!tileCoverage(8,i,j)) continue
       await drawParent(ctx,get,i,j,signal,(i/scale-x)*256,(j/scale-y)*256,256/scale,256/scale)
     }
   }

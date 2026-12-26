@@ -88,7 +88,7 @@ def _prompt(username, password):
     prompt.argtypes = [ct.POINTER(_UIInfo), win.LPCWSTR, ct.c_void_p, win.DWORD,
                        win.LPWSTR, win.ULONG, win.LPWSTR, win.ULONG, ct.POINTER(win.BOOL), win.DWORD]
     prompt.restype = win.DWORD
-    info = _UIInfo(cbSize=ct.sizeof(_UIInfo), pszCaptionText="逐影京津冀 · 设置风云自动登录",
+    info = _UIInfo(cbSize=ct.sizeof(_UIInfo), pszCaptionText="逐影北京 · 设置风云自动登录",
                    pszMessageText="请输入国家卫星气象中心风云站账号和密码。"
                                   "确认后将存入本机当前用户的 Windows 凭据管理器，供风云采集器登录使用。")
     # GENERIC_CREDENTIALS | ALWAYS_SHOW_UI | DO_NOT_PERSIST。仅由下方 CredWriteW 决定保存范围。

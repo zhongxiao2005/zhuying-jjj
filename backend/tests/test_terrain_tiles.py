@@ -38,7 +38,7 @@ def test_all_public_centers_agree_with_calibrated_dem_and_do_not_touch_coarse(mo
     tiles._block.cache_clear()
     sample = tiles.detail_sampler(DATA, lambda *args: pytest.fail("中心点无需读取粗层"))
     assert tiles._block.cache_info().misses == 0
-    assert len(SPOTS) == 31
+    assert len(SPOTS) == 30
     for point in SPOTS:
         height, zoom, limits, fallback = sample(point["lng"], point["lat"])
         assert (zoom, limits, fallback) == (14, None, False)
@@ -67,7 +67,8 @@ def test_smoothstep_uses_raw_min_max_and_stays_inside_coverage(radius, upper, lo
 
 def test_nearest_center_wins_at_overlapping_coverage_and_cell_boundary():
     # 景山与正阳门相距约 2.69 km，后一中心应使前一中心的边缘仍使用完整近景。
-    (x, y), (u, v) = CENTERS[5], CENTERS[27]
+    by_id = {s["id"]: (s["lng"], s["lat"]) for s in SPOTS}
+    (x, y), (u, v) = by_id[6], by_id[28]
     point = (x + 0.7*(u-x), y + 0.7*(v-y))
     detail = tiles.detail_sampler(DATA, tiles.sampler(DATA))
     raw = tiles.sampler(DATA, 14)
@@ -141,6 +142,22 @@ def test_no_zero_substitution_or_extrapolation_at_a_missing_coarse_edge(tmp_path
     assert sample(*north(6701)) == (None, 10, None, False)
     for invalid in [(113, 43.001), (math.nan, 39), (116, None), (True, 37)]:
         assert sample(*invalid) == (None, 10, None, False)
+
+
+def test_partial_archive_keeps_matching_positions_but_does_not_extend_to_removed_centers(tmp_path):
+    (tmp_path / "spots.json").write_text(json.dumps(SPOTS), encoding="utf-8")
+    directory = tmp_path / "profiles"
+    directory.mkdir()
+    for z, height in ((13, 120), (14, 150)):
+        path = package(directory, z, height)
+        index = json.loads(path.read_text(encoding="utf-8"))
+        index["centers"] = [ORIGIN, (117.2, 39.1)]
+        path.write_text(json.dumps(index), encoding="utf-8")
+    sample = tiles.detail_sampler(directory, lambda *_: 10)
+    assert sample(*ORIGIN) == (150, 14, None, False)
+    assert sample(117.2, 39.1) == (10, 10, None, False)
+    assert sample(*CENTERS[1]) == (10, 10, None, False)
+    assert tiles.sampler(directory, 14)(*ORIGIN) == 150
 
 
 def test_missing_both_indexes_use_builtin_centers_to_mark_fallback(tmp_path):

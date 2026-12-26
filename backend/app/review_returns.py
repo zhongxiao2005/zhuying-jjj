@@ -8,8 +8,8 @@ from pathlib import Path
 from .review_media import evidence_error, review_media
 
 ROOT = Path(__file__).resolve().parents[2]
-FIRST = (9, 1, 2, 16, 18)
-SECOND = (3, 5, 8, 10, 12)
+FIRST = (1,)
+SECOND = (3, 5)
 SHEETS = ("A1站位", "A2目标", "B1素材", "B2攻略")
 BATCHES = ("首批", "第二批", "第三批", "全部")
 
@@ -99,7 +99,7 @@ def _location(root, row, original, polygons, station, errors, warnings):
         if system != "WGS84" or not raw:
             errors.append("建议坐标需要原始 WGS84 证据，其他坐标系请保留原始记录并留空建议坐标")
         if lng is None or lat is None or not _inside(lng, lat, polygons):
-            errors.append("建议经纬度须成对填写且在京津冀示意边界内，边界附近请单独复核")
+            errors.append("建议经纬度须成对填写且在北京示意边界内，边界附近请单独复核")
         else:
             result["proposed"].update(lng=lng, lat=lat)
     if height is not None:
@@ -199,7 +199,7 @@ def review(root: Path, sheets, batch="首批"):
                     actual = row.get(col)
                     if actual != value and not (isinstance(value, (int, float)) and _number(actual) == value):
                         issues.append(f"{col}列原始值与当前档案不一致，请确认快照版本")
-                location = _location(root, row, original, boundaries["京津冀"], station, issues, notes)
+                location = _location(root, row, original, boundaries["北京"], station, issues, notes)
                 item["station" if station else "target"] = location
                 point = location["proposed"]
                 region = spot["region"] if station else peak.get("region", spot["region"])

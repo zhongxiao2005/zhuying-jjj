@@ -1,3 +1,4 @@
+import { beijingBounds } from './beijing.js'
 import { addProtocol } from 'maplibre-gl'
 import { tileCoverage } from './tileCoverage.js'
 
@@ -98,7 +99,7 @@ const credit = '<a href="https://www.openstreetmap.org/copyright" target="_blank
 
 export function addVectorMaps(map) {
   for (const [key,minzoom,maxzoom] of [['streets',4,11],['buildings',12,12]]) {
-    map.addSource(key,{ type:'vector',minzoom,maxzoom,bounds:[113,36,120,43],
+    map.addSource(key,{ type:'vector',minzoom,maxzoom,bounds:beijingBounds,
       tiles:['jjj-vector://'+key+'/{z}/{x}/{y}'],attribution:credit })
   }
   for (const layer of cartography) {

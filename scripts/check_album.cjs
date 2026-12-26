@@ -168,6 +168,22 @@ async function check(page) {
   await keepPlan(7)
   console.log('PASS 拦截模拟已审攻略和相册，核对原片参数、来源、许可、切图及撤回后恢复')
 
+  // 在同一页切换到无实景资料的北京新机位，国贸素材不能随选点转移。
+  await page.locator('.filter-head').click()
+  await page.getByLabel('选择机位', {exact:true}).selectOption('32')
+  await detail.getByRole('heading', {name:'北京古观象台',exact:true}).waitFor()
+  await page.waitForURL(plan(32))
+  assert.equal(await detail.locator('.online-panorama').count(), 0)
+  assert.equal(await detail.getByRole('button',{name:/查看实景|摄影师视角/}).count(), 0)
+  await button('实景地图').click()
+  await gallery.getByText(/「北京古观象台」暂无站内实拍照片/).waitFor()
+  assert.equal(await gallery.locator('article img, a.online-panorama').count(), 0)
+  await gallery.getByRole('button',{name:/正阳门广场/}).waitFor()
+  await button('返回地图',gallery).click()
+  assert.equal(page.url(),plan(32))
+  assert.deepEqual(errors,[])
+  console.log('PASS 新机位不借用国贸照片或链接，附近正阳门全景单独列出')
+
   await page.goto(plan(27),{waitUntil:'domcontentloaded'})
   await button('摄影师视角 · 360°',detail).waitFor()
   await input.setInputFiles(local('album-private-c.jpg'))

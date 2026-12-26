@@ -4,7 +4,8 @@ import { MapLibreMap, Marker, NavigationControl, ScaleControl, setWorkerUrl } fr
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { Aperture, SlidersHorizontal, Scan, MapPin } from '@lucide/vue'
-import { spots } from '../demo.js'
+import { beijingBounds } from '../beijing.js'
+import { spots, districts } from '../demo.js'
 import { listSpots } from '../api.js'
 import { matches } from '../catalog.js'
 import { feature, collection } from './layers.js'
@@ -51,13 +52,13 @@ function compare(spot) {
   else if (ids.length < 3 && visible.value.some(s => s.id === spot.id)) ids.push(spot.id)
 }
 function overview() {
-  map.value.fitBounds([[113.35,36],[119.95,42.7]], {padding:26,duration:300})
+  map.value.fitBounds(beijingBounds, {padding:26,duration:300})
 }
 onMounted(() => {
   refresh()
   try {
     instance = new MapLibreMap({container:host.value, style:labStyle(), renderWorldCopies:false,
-      center:[116.5,39.5], zoom:6, minZoom:3, maxZoom:17, attributionControl:{compact:true}})
+      center:[116.4,40.2], zoom:7, minZoom:3, maxZoom:17, attributionControl:{compact:true}})
     instance.addControl(new NavigationControl(), 'top-right')
     instance.addControl(new ScaleControl())
     instance.on('error', e => { error.value = e.error.message })
@@ -88,14 +89,14 @@ onUnmounted(() => instance?.remove())
 <template>
   <main class="lab">
     <header>
-      <Aperture :size="26" color="#72eed2"/><strong>逐影京津冀</strong>
+      <Aperture :size="26" color="#72eed2"/><strong>逐影北京</strong>
       <span class="ver">空间分析 · V{{api.major}}</span>
       <small>{{status}} · {{visible.length}} / {{catalog.length}}</small>
       <button v-if="status === '离线示例'" @click="refresh">重试</button>
       <button @click="menu=!menu"><SlidersHorizontal :size="15"/>筛选{{filters.themes.length || ''}}</button>
     </header>
     <section v-if="menu" class="menu">
-      地区 <select v-model="filters.region" aria-label="地区"><option v-for="r in ['全部','北京','天津','河北']" :key="r">{{r}}</option></select>
+      地区 <select v-model="filters.region" aria-label="地区"><option v-for="r in ['全部', ...districts]" :key="r">{{r}}</option></select>
       暗夜上限 <select v-model="filters.bortle" aria-label="暗夜上限"><option v-for="b in 9" :key="b" :value="b">B{{b}}</option></select>
       <p>同时包含以下题材</p>
       <label v-for="t in themes" :key="t"><input type="checkbox" v-model="filters.themes" :value="t">{{t}}</label>

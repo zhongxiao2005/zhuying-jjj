@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MercatorCoordinate } from 'maplibre-gl'
-import regions from '../src/preview/regions.json' with { type:'json' }
+import { beijing } from '../src/beijing.js'
 import { cloudLayer, cloudPixels, cloudTriangles, cloudZoomLimit } from '../src/cloudLayer.js'
 
 const grid = {width:3, height:2, bounds:[113,36,119,42]}
@@ -29,8 +29,8 @@ test('云图格点缺测、越界、维度错误不会变为晴空', () => {
   ]) assert.throws(() => cloudPixels(frame), /云图/)
 })
 
-const rim = regions.features[3].geometry.coordinates.map(([ring]) => ring.map(ll => MercatorCoordinate.fromLngLat(ll)))
-test('云区精确沿京津冀独立多边形剖分，不连通海岛或扩展为矩形', () => {
+const rim = beijing.geometry.coordinates.map(([ring]) => ring.map(ll => MercatorCoordinate.fromLngLat(ll)))
+test('云区精确沿北京市界剖分，不扩展为矩形', () => {
   const vertices = cloudTriangles(rim)
   const polygons = rim.map(ring => cloudTriangles([ring]))
   assert.deepEqual(vertices, new Float32Array(polygons.flatMap(v => [...v])))

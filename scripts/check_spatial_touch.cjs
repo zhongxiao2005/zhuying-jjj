@@ -111,9 +111,9 @@ async function scenario(page,width,height) {
   await button(panel,'全部可见').tap()
   await panel.getByText(`命中 ${publicCount} 个机位`,{exact:true}).waitFor()
   await panel.getByText(meanElevation,{exact:true}).waitFor()
-  await panel.getByText(`去重覆盖 ${publicCount} / ${publicCount}`,{exact:true}).waitFor()
+  await panel.getByText(`去重覆盖 9 / ${publicCount}`,{exact:true}).waitFor()
   assert.deepEqual(await panel.locator('.metrics').filter({hasText:'在线全景'}).locator('b').allTextContents(),
-    ['26','3','28'], '参考照、本地全景、在线全景各按机位统计')
+    ['6','3','6'], '参考照、本地全景、在线全景各按机位统计')
   await checkWidth(panel)
   assert.ok(await panel.evaluate(el=>el.scrollHeight>el.clientHeight))
   await swipePanel(page,panel)

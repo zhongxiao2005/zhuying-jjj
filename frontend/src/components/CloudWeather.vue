@@ -421,11 +421,11 @@ defineExpose({ collapse, live })
               </button>
             </template>
             <small v-else-if="!profile">{{ profileState?.reason || '正在优先加载所选时次…' }}</small>
-            <small v-if="stats">同期京津冀总云量均值 {{ percent(stats.mean) }}</small>
+            <small v-if="stats">同期北京总云量均值 {{ percent(stats.mean) }}</small>
           </div>
           <template v-else>
             <div class="row">
-              <span>京津冀 · {{ !forecast ? '红外强度' : layer === 'layers' ? '三层峰值' : bands[layer] + '量' }}</span>
+              <span>北京 · {{ !forecast ? '红外强度' : layer === 'layers' ? '三层峰值' : bands[layer] + '量' }}</span>
               <b>{{ range }}</b>
             </div>
             <small v-if="forecast && stats.max === 0">区内 {{ stats.count }} 个格点预报值全部为零</small>

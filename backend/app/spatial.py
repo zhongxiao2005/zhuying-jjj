@@ -6,14 +6,28 @@ from . import field_notes, gis_reference, horizons, nightlights
 
 FIELDS = """
     s.id, s.xmin::text AS revision, s.name, s.region, s.elevation, s.bortle_level, s.themes, s.is_custom,
-    s.difficulty, s.description, s.best_seasons, s.recommended_lens, s.target_peak_id,
+    s.difficulty, s.description, s.best_seasons, s.recommended_lens, p.id AS target_peak_id,
     ST_X(s.geom) AS lng, ST_Y(s.geom) AS lat, p.name AS target,
     CASE WHEN p.id IS NOT NULL THEN json_build_object(
         'id', p.id, 'name', p.name, 'elevation', p.elevation, 'category', p.category,
         'lng', ST_X(p.geom), 'lat', ST_Y(p.geom), 'approximate', true
     ) END AS target_peak
 """
-TABLES = "camera_spots s LEFT JOIN target_peaks p ON p.id = s.target_peak_id"
+# 旧库可能有市外自建机位，甚至有地区标为北京的越界记录。所有入口按同一轮廓核对。
+BEIJING_SPOTS = "camera_spots s JOIN regions r ON r.name='北京' AND s.region='北京' AND ST_Covers(r.geom, s.geom)"
+BEIJING_TARGET = "p.region='北京' AND ST_Covers(r.geom, p.geom)"
+TABLES = f"{BEIJING_SPOTS} LEFT JOIN target_peaks p ON p.id = s.target_peak_id AND {BEIJING_TARGET}"
+
+
+def check_target(cur, target_id):
+    if target_id is None:
+        return
+    cur.execute(f"""
+        SELECT 1 FROM target_peaks p JOIN regions r ON r.name='北京' AND {BEIJING_TARGET}
+        WHERE p.id = %s FOR KEY SHARE OF p
+    """, (target_id,))
+    if not cur.fetchone():
+        raise HTTPException(422, "关联的目标点不存在或不在北京范围内")
 
 
 def feature(spot):
@@ -79,21 +93,17 @@ def region_at(values):
         # 按与前端相同的示意轮廓判区，飞地也由坐标判断。
         cur.execute("""
             SELECT name FROM regions
-            WHERE ST_Covers(geom, ST_SetSRID(ST_MakePoint(%(lng)s, %(lat)s), 4326))
+            WHERE name = '北京' AND ST_Covers(geom, ST_SetSRID(ST_MakePoint(%(lng)s, %(lat)s), 4326))
         """, values)
-        names = {row["name"] for row in cur.fetchall()}
-        if "京津冀" not in names:
-            raise HTTPException(422, "坐标超出京津冀地图范围")
-        return next((name for name in ("北京", "天津") if name in names), "河北")
+        if not cur.fetchone():
+            raise HTTPException(422, "坐标超出北京地图范围")
+        return "北京"
 
 
 def insert_spot(values):
     values["region"] = region_at(values)
     with cursor() as cur:
-        if values["target_peak_id"] is not None:
-            cur.execute("SELECT 1 FROM target_peaks WHERE id = %s", (values["target_peak_id"],))
-            if not cur.fetchone():
-                raise HTTPException(422, "关联的目标点不存在")
+        check_target(cur, values["target_peak_id"])
         cur.execute("""
             INSERT INTO camera_spots (name, region, elevation, bortle_level, themes, difficulty,
                                       description, target_peak_id, is_custom, geom)

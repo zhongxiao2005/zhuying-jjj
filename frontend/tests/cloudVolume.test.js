@@ -9,8 +9,8 @@ const run = Date.parse('2026-12-22T18:00:00Z')
 const pressures = [1000,950,900,850,800,700,600,500,400,300,250,200]
 const heights = [250,500,1000,1500,2000,3000,4000,5000,6000,8000,10000,12000]
 
-// 顺序为西北、东北、西南、东南。默认网格的东南角 (118,38) 在京津冀外。
-function profile(bounds = [116,38,118,40]) {
+// 顺序为西北、东北、西南、东南。默认网格的东南角 (116.625,39.5) 在北京市外。
+function profile(bounds = [116.375,39.5,116.625,40]) {
   const levels = pressures.map((hpa,k) => ({hpa,height:Array(4).fill(heights[k]),water:[0,0,0,0]}))
   return {run,t:run + 6 * 3600_000,width:2,height:2,bounds,levels}
 }
@@ -21,7 +21,7 @@ function voxel(volume, slice, cell = 0) {
 }
 
 test('按剖面和高度分段复用范围与零星样本，初次加载地表后重新计算', async () => {
-  const p = profile([115.317993,38.809751,115.328979,38.818311])
+  const p = profile([116.4552498,39.9093412,116.4555931,39.9096046])
   p.levels[2].water[0] = 36
   const summary = volumeSummary(p)
   const peak = volumeColumn(p,'all')
@@ -30,7 +30,7 @@ test('按剖面和高度分段复用范围与零星样本，初次加载地表�
   assert.equal(volumeSummary(p),summary)
   assert.equal(volumeColumn(p,'all'),peak)
   assert.equal(volumeColumn(p,'high'),null)
-  await prepareProfile(p,{zoom:7,x:105,y:49,width:2,height:2,values:[1500,0,0,0]})
+  await prepareProfile(p,{zoom:12,x:3373,y:1552,width:2,height:2,values:[1500,0,0,0]})
   assert.equal(volumeSummary(p),null)
   assert.equal(volumeColumn(p,'all'),null)
 })
@@ -100,16 +100,16 @@ test('同一等压面按各格点自身高度定位，区外云水不进入摘�
   p.levels[10].water[3] = 50000
   assert.ok(isValidProfile(p))
   assert.deepEqual(volumeSummary(p),{min:1000,max:1250,count:2})
-  assert.deepEqual(sampleVolume(p,'all',116,40),{min:1000,max:1000,count:1})
-  assert.deepEqual(sampleVolume(p,'all',117.9,39.8),{min:1250,max:1250,count:1})
-  assert.equal(sampleVolume(p,'all',116,38),null)
+  assert.deepEqual(sampleVolume(p,'all',116.375,40),{min:1000,max:1000,count:1})
+  assert.deepEqual(sampleVolume(p,'all',116.6,39.95),{min:1250,max:1250,count:1})
+  assert.equal(sampleVolume(p,'all',116.375,39.5),null)
   assert.equal(sampleVolume(p,'all',118.1,40),null)
-  assert.equal(sampleVolume(p,'all',118,38),null)
-  assert.equal(volumeColumn(p,'all',{lng:118,lat:38}),null)
+  assert.equal(sampleVolume(p,'all',116.625,39.5),null)
+  assert.equal(volumeColumn(p,'all',{lng:116.625,lat:39.5}),null)
   assert.equal(volumeSummary(p,'high'),null)
   const v = volumePixels(p)
   const [sx,sy,ox,oy] = v.axis
-  assert.deepEqual([116*sx+ox,40*sy+oy,118*sx+ox,38*sy+oy],[.25,.25,.75,.75])
+  assert.deepEqual([116.375*sx+ox,40*sy+oy,116.625*sx+ox,39.5*sy+oy],[.25,.25,.75,.75])
   // 第一列有云的插值区间为 500–1500 m，第二列为 750–1750 m。
   assert.ok(voxel(v,4,0)[0] > 0)
   assert.deepEqual(voxel(v,4,1),[0,0])
@@ -120,11 +120,11 @@ test('同一等压面按各格点自身高度定位，区外云水不进入摘�
 })
 
 test('本地 DEM 按格心和南北方向配准，剔除地下样本，保留地表及以上原始海拔', async () => {
-  // z7 的 (105,49) 瓦片左上 2×2 个像元中心，四个格点均在河北境内。
-  const p = profile([115.317993,38.809751,115.328979,38.818311])
+  // z12 的 (3373,1552) 瓦片左上 2×2 个像元中心，四个格点均在北京境内。
+  const p = profile([116.4552498,39.9093412,116.4555931,39.9096046])
   for (const k of [2,5]) p.levels[k].water.fill(150)
   const original = structuredClone(p)
-  const dem = {zoom:7,x:105,y:49,width:2,height:2,values:new Uint16Array([0,1000,1120,3500])}
+  const dem = {zoom:12,x:3373,y:1552,width:2,height:2,values:new Uint16Array([0,1000,1120,3500])}
   assert.equal(await prepareProfile(p,dem),p)
   assert.deepEqual(p,original)
   assert.deepEqual(volumeSummary(p),{min:1000,max:3000,count:5})
@@ -144,16 +144,16 @@ test('稀疏提示指向区内最强格心，逐层读数保留上下分离的�
   const p = profile()
   p.levels[1].water = [10,20,30,50_000]
   p.levels[9].water[1] = 100
-  const peak = {lng:118,lat:40,samples:[{height:500,water:20},{height:8000,water:100}]}
+  const peak = {lng:116.625,lat:40,samples:[{height:500,water:20},{height:8000,water:100}]}
   assert.deepEqual(volumeColumn(p,'all'),peak)
-  assert.deepEqual(volumeColumn(p,'all',{lng:117.95,lat:39.8}),peak)
-  assert.deepEqual(volumeColumn(p,'low'),{lng:116,lat:38,samples:[{height:500,water:30}]})
+  assert.deepEqual(volumeColumn(p,'all',{lng:116.6,lat:39.95}),peak)
+  assert.deepEqual(volumeColumn(p,'low'),{lng:116.375,lat:39.5,samples:[{height:500,water:30}]})
   assert.equal(volumeColumn(p,'mid'),null)
   assert.equal(volumeColumn(p,'high',{lng:110,lat:38}),null)
   const dense = profile()
   for (const level of dense.levels) level.water.fill(100)
   assert.equal(volumeColumn(dense,'all'),null)
-  assert.equal(volumeColumn(dense,'all',{lng:116,lat:40}).samples.length,12)
+  assert.equal(volumeColumn(dense,'all',{lng:116.375,lat:40}).samples.length,12)
 })
 
 test('0、2000、6000 米按左闭右开划分，海拔上限 20000 米保留在高层', () => {
@@ -165,7 +165,7 @@ test('0、2000、6000 米按左闭右开划分，海拔上限 20000 米保留在
   assert.deepEqual(volumeSummary(p),{min:0,max:20000,count:6})
   for (const [band,min,max] of [['low',0,1999],['mid',2000,5999],['high',6000,20000]]) {
     assert.deepEqual(volumeSummary(p,band),{min,max,count:2})
-    assert.deepEqual(sampleVolume(p,band,116,40),{min,max,count:2})
+    assert.deepEqual(sampleVolume(p,band,116.375,40),{min,max,count:2})
     const v = volumePixels(p,band)
     assert.equal(v.depth,maxSlices)
     assert.ok(v.slices.length > 0)
@@ -200,7 +200,7 @@ test('全零云水是合法晴空，无含云样本和占用切片', () => {
   const p = profile()
   assert.ok(isValidProfile(p))
   assert.equal(volumeSummary(p),null)
-  assert.equal(sampleVolume(p,'all',116,40),null)
+  assert.equal(sampleVolume(p,'all',116.375,40),null)
   const v = volumePixels(p)
   assert.deepEqual(v.slices,[])
   assert.equal(v.bytes.length,2 * 4 * v.depth)
@@ -233,14 +233,14 @@ test('批次、格网、等压面、垂直层序和数值异常会被拒绝，�
     assert.equal(isValidProfile(frame),false)
     assert.equal(volumeSummary(frame),null)
     assert.equal(volumeColumn(frame,'all'),null)
-    assert.equal(sampleVolume(frame,'all',116,40),null)
+    assert.equal(sampleVolume(frame,'all',116.375,40),null)
     assert.throws(() => volumePixels(frame),/剖面/)
     await assert.rejects(prepareProfile(frame,{}),/剖面/)
   }
   for (const band of ['total','toString','']) {
     assert.equal(volumeSummary(p,band),null)
     assert.equal(volumeColumn(p,band),null)
-    assert.equal(sampleVolume(p,band,116,40),null)
+    assert.equal(sampleVolume(p,band,116.375,40),null)
     assert.throws(() => volumePixels(p,band),/剖面/)
   }
 })

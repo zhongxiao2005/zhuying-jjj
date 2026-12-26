@@ -91,7 +91,7 @@ def main():
     CACHE.mkdir(parents=True, exist_ok=True)
     targets = [p for p in json.loads((ROOT / 'data/target-references.json').read_text('utf8')) if 'reference' in p]
     coords = [(p['id'], p['lng'], p['lat']) for p in targets]
-    if hashlib.sha256(json.dumps(coords).encode()).hexdigest() != 'afe9d0f7c38e862c8a512286c6e4503db5043af435c847c6d5607cc3c73aba86':
+    if hashlib.sha256(json.dumps(coords).encode()).hexdigest() != '4797a710a67dd81b968eec70a24e2c7764ffcedb2d6ce31afadc7b9ae659080f':
         raise ValueError('公开目标坐标发生变化，请先复核')
     with httpx.Client(timeout=45) as client, ThreadPoolExecutor(3) as pool:
         samples = list(pool.map(lambda spot: sample(None if args.offline else client, spot), spots + targets))

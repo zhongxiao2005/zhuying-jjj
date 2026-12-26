@@ -1,7 +1,7 @@
-"""为京津冀离线地形剖面打包 Mapzen Terrarium 分块。
+"""为北京离线地形剖面打包 Mapzen Terrarium 分块。
 
 在项目根目录运行 python scripts/prepare-profiles.py。仅预处理依赖 NumPy、Pillow。
-用 --offline 从 .tools/horizons 复算。固定公共矩形覆盖京津冀及边缘像元，
+用 --offline 从 .tools/horizons 复算。保留原有 z10 公共底层及边缘像元，
 不访问用户机位、数据库或查询历史。复用 prepare-horizons.py 的受限下载器。
 用 --detail --offline 单独打包公开机位的 z13、z14 近景，不更新 z10。
 """
@@ -57,7 +57,7 @@ def detail_levels(shared):
     spots = shared["public_spots"]()  # 校验内置机位坐标指纹，排除私有坐标。
     radii = {z: radius for z, radius, _ in shared["RINGS"] if z in (13, 14)}
     # 东灵山以北约 2.2 km 有 z14 异常行。局部包与地平线保持同一安全半径。
-    if len(spots) != 31 or radii != {13: 6700, 14: 1900}:
+    if len(spots) != 30 or radii != {13: 6700, 14: 1900}:
         raise SystemExit("公开机位数或近景半径发生变化，请先复核覆盖范围")
     centers = [[spot["lng"], spot["lat"]] for spot in sorted(spots, key=lambda s: s["id"])]
     # 地平线的球面外接框已为双线性邻居留出 1 像元。只打包选中的层级，重叠区域去重。

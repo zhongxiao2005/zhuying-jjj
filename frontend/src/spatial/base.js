@@ -1,18 +1,18 @@
-import regions from '../preview/regions.json' with { type:'json' }
+import { beijing, beijingBounds } from '../beijing.js'
 import { eoxCredit } from '../clippedTiles.js'
 import { feature, collection } from './layers.js'
 
 export function labStyle() {
   const world = [[-180,-85.05],[180,-85.05],[180,85.05],[-180,85.05],[-180,-85.05]]
-  const holes = regions.features[3].geometry.coordinates.map(([ring]) => ring.slice().reverse())
+  const holes = beijing.geometry.coordinates.map(([ring]) => ring.slice().reverse())
   const geo = data => ({ type:'geojson', data })
   return {
     version:8,
     sources:{
-      terrain:{ type:'raster', tileSize:256, bounds:[113.4,36,119.95,42.7], maxzoom:12,
+      terrain:{ type:'raster', tileSize:256, bounds:beijingBounds, maxzoom:12,
         tiles:['jjj://local/{z}/{x}/{y}'],
         attribution:eoxCredit },
-      borders:{ ...geo(regions), attribution:'省界示意 © DataV GeoAtlas' },
+      borders:{ ...geo(beijing), attribution:'市界示意 © DataV GeoAtlas' },
       mask:geo(feature('Polygon',[world,...holes])),
       stations:geo(collection([])),
     },
